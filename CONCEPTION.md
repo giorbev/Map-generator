@@ -68,6 +68,7 @@ Lancement en dev : `python app/main.py`. En dev, `main.py` (`_APP_DIR`, `_RUNTIM
 | `generate_catalog.py` | Entrée du catalog d'un .emat (`parse_emat_file`, `resolve_inheritance`, `build_catalog_entry`), utilisée par `textures_sync` ; Scan .emat (`run_generate_catalog`, `catalog_generated.json`) retiré en 12d |
 | `textures_sync.py` | Textures d'un projet face au .terr et à l'addon (12c) : `sync_textures` (copie des .emat de l'addon, surcharges fusionnées avec le vanilla, middles importés, catalog écrit), `textures_status` (une ligne par matériau, lecture seule), `set_manual_middle` (choix manuel, `"manual": true`) |
 | `satmap_v2_textured_v2.py`, `satmap_verifiers.py`, `reforger_emat_parser.py` | Satmap |
+| `satmap_propre.py`, `workbench_net.py` | Satmap propre (masques officiels du Workbench, palette `data/satmap_propre/palette.json`) |
 | `lrs2_parser.py`, `layer_dds_reader.py`, `edds_decoder.py`, `terrain_terr_reader.py` | Lecture des formats Enfusion |
 | `tile_inspector.py` | Scan global de la page Inspection : `export_json` (11a : code mort archivé ; 11b : plus de ligne de commande, appel direct par `main.py` en dev comme en exe ; 11c : `qtre_scan.json` version 2, un enregistrement par bloc avec les pixels couverts par chaque slot) et `source_signature` (détection du cache périmé) |
 | `clean_weights.py` | **Lecture seule** depuis l'étape 4c : `mode_inspect`, `mode_weights`, `mode_validate`, `mode_scan_zone`, appelés directement par `main.py` (page Tile Diagnostic) ; `mode_scan` retiré en 11d2. Plus de ligne de commande ni d'écriture |
@@ -309,7 +310,7 @@ bloc d'un pixel = (x // 128, y // 128)            dans une tuile de 512 px
 | Terrain | chemins et fichiers du projet, collage du texte Workbench (grille), budget 5/7, analyse de heightmap, carte hypsométrique | `project_reader`, `terrain_analysis`, `hypsometric_colormap` |
 | Tile Diagnostic | (1) carte globale : scan global, budget de textures et slots négligeables par bloc, recherche des blocs contenant toutes les textures choisies, export CSV ; (2) inspect tuile (Inspect / Weights / Validate, image affichée) ; (3) scan de zone (masque PNG) ; (4) validation des fichiers (santé du terrain, inventaire) — **lecture seule** | `tile_inspector`, `clean_weights`, `main.py` (`diagnostic_*`) |
 | Generation | presets de biomes, mapping masque → texture, paramètres du pipeline, aperçu des masques, export PNG | `pipeline_v5` |
-| Satmap | (1) **Textures** (premier onglet, 12d) : une ligne par matériau du .terr (origine, middle, état, tint, vignette teintée), Synchroniser, Choisir… / Automatique (middle manuel), dossiers .emat / middles, filtre « problèmes seulement » ; (2) **Satmap V2.0** : génération avec les textures du projet, avertissement s'il manque des middles ou si des .emat de l'addon ont changé | `textures_sync`, `satmap_v2_textured_v2` |
+| Satmap | (1) **Textures** (premier onglet, 12d) : une ligne par matériau du .terr (origine, middle, état, tint, vignette teintée), Synchroniser, Choisir… / Automatique (middle manuel), dossiers .emat / middles, filtre « problèmes seulement » ; (2) **Satmap propre** (30/11) : export des masques par le Workbench (Net API), couleurs des surfaces peintes réglables par projet, génération des deux satmaps (sans et avec relief) ; (3) **Satmap V2.0** (temporaire, sera remplacée par la satmap propre) : génération avec les textures du projet, avertissement s'il manque des middles ou si des .emat de l'addon ont changé | `textures_sync`, `satmap_propre`, `workbench_net`, `satmap_v2_textured_v2` |
 
 Inspection et Corrections faisaient en partie double emploi (deux scans globaux, deux méthodes d'inspect tuile) : fusionnées dans **Tile Diagnostic** à l'étape 11 (`web/diagnostic.html`). Un emplacement de la page de navigation est resté libre.
 
@@ -350,6 +351,15 @@ Inspection et Corrections faisaient en partie double emploi (deux scans globaux,
 - Validée en jeu sur Zimnitrita (luminosité ~27 %, aucun MISS) et fonctionnelle sur ZBK (4096/4096 tuiles).
 - Cas particuliers : ZI_Ground_Sport_01 garde la teinte calculée depuis le .emat ([211, 137, 39]) ; Rock_03 retiré du catalog le 30/10 (texture qui n'existe plus, archivée).
 - Import dans Workbench : Terrain Tool → Satellite Texture → Import (`SatTex.desc`).
+
+### 7 bis. Satmap propre (30/11/2026) — remplacera la V2
+
+Aucun fichier du jeu n'est lu (conseil de BI rapporté par Ben : pas d'images tirées des textures du jeu).
+- **Masques** : `workbench_net.exporter_masques` demande au Workbench ouvert (API réseau, port 5775 par défaut, à activer dans ses options) un PNG 8 bits par surface, nommé comme son .emat, à la résolution de la Surface Map ; la somme vaut 255 par pixel. Vérifié sur ZBK : masque ÷ 8 = poids 0..31 du terrain, au bit près. Un dossier de masques déjà exporté (panneau Satellite Map des Enfusion Blender Tools) convient aussi. Le Workbench exporte toutes les surfaces de la liste du terrain ; MGP efface ensuite les masques vides et note la liste complète dans `surfaces_du_terrain.json` (ce dossier ne sert qu'à la satmap : pour réimporter des masques dans le terrain, il faudrait garder les vides). Le Workbench demande l'autorisation du script (« Script Authorization Required », ExportSurfaceMasks) : répondre Yes.
+- **Rendu** (`satmap_propre.generer`) : masques ramenés à la taille de la satmap (General Info → Satellite Texture → Total) ; une couleur sRGB par surface + bruit procédural (4 octaves sur grilles tournées, variation sur ~60 m, dérive de teinte sur ~140 m, graine fixe) ; pixel = somme pondérée ; version relief = facteur 0,7..1,25 (soleil au nord-ouest, 45°) tiré de la heightmap du projet (gardée en cache `.npy`).
+- **Palette** : `data/satmap_propre/palette.json` = palette de Ben (Reforger Mapper, MIT, relevée sur les satmaps d'Arland et d'Everon) + corrections MGP (roches ×0,60, ZI_Rock_01, MountainGrass_03) ; remplacements du projet dans `<projet>/satmap_propre_palette.json` ; surface inconnue = couleur de famille d'après son nom.
+- **Sorties** : `outputs/satmap_propre/satmap_propre_plat.png` et `satmap_propre_relief.png` ; cache des masques réduits dans `outputs/cache/satmap_propre/` (plusieurs Go sur une grande carte).
+- Validée en jeu sur ZBK (relief préféré, roche ×0,60) ; le moteur de MGP redonne l'image validée au pixel près. ZBK : ~10 min pour 15937 px.
 
 ---
 

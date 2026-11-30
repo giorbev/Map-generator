@@ -2045,6 +2045,181 @@ class Api:
             import traceback
             return {"ok": False, "error": str(e), "traceback": traceback.format_exc()[-800:]}
 
+    # ── Satmap propre (aucun fichier du jeu : masques officiels du Workbench + palette + relief) ──────────
+
+    def _satmap_propre_contexte(self) -> dict:
+        """Projet ouvert, réglages, dossiers et palette fusionnée (défaut + remplacements du projet)."""
+        import satmap_propre as sp
+        proj = Path(_session["current_project_path"])
+        data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+        reglages = {"port": 5775, "terrain": 0, "graine": 1, **data.get("satmap_propre", {})}
+        masques = data.get("paths", {}).get("satmap_propre_masques") or str(proj / "outputs" / "satmap_propre" / "masques")
+        fichier_proj = proj / "satmap_propre_palette.json"
+        remplacements = json.loads(fichier_proj.read_text(encoding="utf-8")) if fichier_proj.exists() else {}
+        palette = sp.charger_palette(sp.PALETTE_DEFAUT)
+        for nom, e in remplacements.items():
+            palette["surfaces"][nom.lower()] = {**palette["surfaces"].get(nom.lower(), {}), **e}
+        return {"proj": proj, "data": data, "reglages": reglages, "masques": Path(masques),
+                "sortie": proj / "outputs" / "satmap_propre", "cache": proj / "outputs" / "cache" / "satmap_propre",
+                "palette": palette, "remplacements": remplacements, "fichier_palette": fichier_proj}
+
+    def satmap_propre_etat(self) -> dict:
+        """État de l'onglet : masques présents, taille de la satmap, heightmap, palette des surfaces peintes."""
+        if not _session["current_project_path"]:
+            return {"ok": False, "error": "Aucun projet ouvert"}
+        try:
+            import satmap_propre as sp
+            c = self._satmap_propre_contexte()
+            res = {"ok": True, "reglages": c["reglages"], "dossier_masques": str(c["masques"]), "surfaces": []}
+            try:
+                res["infos"] = sp.infos_workbench(c["data"].get("workbench_info_raw", ""))
+            except ValueError as e:
+                res["infos_erreur"] = str(e)
+            hm = _project_heightmap(c["proj"], c["data"])
+            res["heightmap"] = hm.name if hm else None
+            pngs = sorted(c["masques"].glob("*.png")) if c["masques"].is_dir() else []
+            res["nb_masques"] = len(pngs)
+            if pngs:
+                res["date_masques"] = datetime.fromtimestamp(max(p.stat().st_mtime for p in pngs)).strftime("%d/%m/%Y %H:%M")
+            from PIL import Image
+            Image.MAX_IMAGE_PIXELS = None
+            for p in pngs:
+                # surface peinte = masque non vide (lecture complète : quelques secondes par masque sur une grande carte)
+                if Image.open(p).getbbox() is None:
+                    continue
+                rgb, grain, echelle, origine = sp.entree(c["palette"], p.stem)
+                res["surfaces"].append({"nom": p.stem, "rgb": [round(v) for v in rgb], "grain": grain, "echelle": echelle,
+                                        "origine": "projet" if p.stem in c["remplacements"] else origine})
+            for nom in (sp.NOM_RELIEF, sp.NOM_PLAT):
+                if (c["sortie"] / nom).exists():
+                    res.setdefault("sorties", []).append(str(c["sortie"] / nom))
+            return res
+        except Exception as e:
+            import traceback
+            return {"ok": False, "error": str(e), "traceback": traceback.format_exc()[-800:]}
+
+    def satmap_propre_exporter_masques(self, port: int, terrain: int) -> dict:
+        """Fait exporter par le Workbench ouvert les masques des surfaces dans le dossier des masques du projet."""
+        if not _session["current_project_path"]:
+            return {"ok": False, "error": "Aucun projet ouvert"}
+        try:
+            import workbench_net
+            c = self._satmap_propre_contexte()
+            dossier = c["masques"]
+            dossier.mkdir(parents=True, exist_ok=True)
+            # anciens masques retirés : une surface enlevée du terrain ne doit pas rester dans la satmap
+            for p in dossier.glob("*.png"):
+                p.unlink()
+            self._log(f"[SATMAP PROPRE] Export des masques par le Workbench (port {port}, terrain {terrain}) vers {dossier}")
+            ok = workbench_net.exporter_masques(int(port), int(terrain), str(dossier), 3600)
+            # masques vides (surfaces de la liste du terrain jamais peintes) effacés : ce dossier ne sert qu'à la
+            # satmap (pour réimporter des masques dans le terrain, il faudrait au contraire garder les vides)
+            from PIL import Image
+            Image.MAX_IMAGE_PIXELS = None
+            toutes, vides = [], []
+            for p in sorted(dossier.glob("*.png")):
+                toutes.append(p.stem)
+                with Image.open(p) as im:
+                    vide = im.getbbox() is None
+                if vide:
+                    vides.append(p.stem)
+                    p.unlink()
+            (dossier / "surfaces_du_terrain.json").write_text(json.dumps(
+                {"surfaces": toutes, "vides_effaces": vides}, indent=1, ensure_ascii=False), encoding="utf-8")
+            if vides:
+                self._log(f"[SATMAP PROPRE] {len(vides)} masques vides effacés (surfaces non peintes)")
+            n = len(list(dossier.glob("*.png")))
+            data = c["data"]
+            data["satmap_propre"] = {**c["reglages"], "port": int(port), "terrain": int(terrain)}
+            (c["proj"] / "project.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            if not ok or n == 0:
+                return {"ok": False, "error": f"Le Workbench n'a pas exporté les masques ({n} fichier(s))"}
+            self._log(f"[SATMAP PROPRE] {n} masques exportés")
+            return {"ok": True, "nb": n, "vides": len(vides)}
+        except Exception as e:
+            self._log(f"[SATMAP PROPRE] Échec de l'export : {e}")
+            return {"ok": False, "error": str(e)}
+
+    def satmap_propre_palette(self, surfaces: list) -> dict:
+        """Enregistre les couleurs modifiées du projet : [{nom, rgb, grain, echelle}] ; une entrée égale au défaut est retirée."""
+        if not _session["current_project_path"]:
+            return {"ok": False, "error": "Aucun projet ouvert"}
+        try:
+            import satmap_propre as sp
+            c = self._satmap_propre_contexte()
+            defaut = sp.charger_palette(sp.PALETTE_DEFAUT)
+            rempl = dict(c["remplacements"])
+            for s in surfaces:
+                nom = s["nom"]
+                e = {"rgb": [int(v) for v in s["rgb"]], "grain": float(s["grain"]), "scale": float(s["echelle"])}
+                rgb0, g0, e0, _ = sp.entree(defaut, nom)
+                if [round(v) for v in rgb0] == e["rgb"] and g0 == e["grain"] and e0 == e["scale"]:
+                    rempl.pop(nom, None)
+                else:
+                    rempl[nom] = e
+            if rempl:
+                c["fichier_palette"].write_text(json.dumps(rempl, indent=1, ensure_ascii=False), encoding="utf-8")
+            elif c["fichier_palette"].exists():
+                c["fichier_palette"].unlink()
+            self._log(f"[SATMAP PROPRE] Palette du projet : {len(rempl)} surface(s) modifiée(s)")
+            return {"ok": True, "nb": len(rempl)}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def satmap_propre_generer(self) -> dict:
+        """Génère satmap_propre_plat.png et satmap_propre_relief.png (si le projet a une heightmap)."""
+        if not _session["current_project_path"]:
+            return {"ok": False, "error": "Aucun projet ouvert"}
+        try:
+            import base64, io
+            import numpy as np
+            from PIL import Image
+            import satmap_propre as sp
+            c = self._satmap_propre_contexte()
+            infos = sp.infos_workbench(c["data"].get("workbench_info_raw", ""))
+            if not c["masques"].is_dir() or not any(c["masques"].glob("*.png")):
+                return {"ok": False, "error": "Aucun masque : exporter d'abord les masques depuis le Workbench"}
+            H, pas = None, None
+            hm = _project_heightmap(c["proj"], c["data"])
+            if hm:
+                # heightmap gardée en cache .npy tant que le fichier .asc ne change pas (lecture longue)
+                c["cache"].mkdir(parents=True, exist_ok=True)
+                sig = _heightmap_signature(hm)
+                f_h, f_sig = c["cache"] / "heightmap.npy", c["cache"] / "heightmap.json"
+                meta = json.loads(f_sig.read_text(encoding="utf-8")) if f_sig.exists() else {}
+                if not (f_h.exists() and {k: meta.get(k) for k in sig} == sig and meta.get("pas_m")):
+                    from pipeline_v5 import load_heightmap_asc
+                    self._log(f"[SATMAP PROPRE] Lecture de la heightmap {hm.name} (une seule fois, gardée en cache)")
+                    dem, pas_lu = load_heightmap_asc(hm)
+                    np.save(f_h, dem)
+                    meta = {**sig, "pas_m": float(pas_lu)}
+                    f_sig.write_text(json.dumps(meta), encoding="utf-8")
+                    del dem
+                H, pas = np.load(f_h, mmap_mode="r"), float(meta["pas_m"])
+                etendue = (H.shape[0] - 1) * float(pas)
+                if abs(etendue - infos["taille_m"]) > float(pas):
+                    self._log(f"[SATMAP PROPRE] Attention : heightmap de {etendue:.0f} m pour un monde de {infos['taille_m']:.0f} m")
+            else:
+                self._log("[SATMAP PROPRE] Pas de heightmap dans le projet : version sans relief seulement")
+            r = sp.generer(c["masques"], c["sortie"], c["cache"], infos["cote_px"], infos["taille_m"],
+                           H, float(pas) if pas else 1.0, c["palette"], int(c["reglages"]["graine"]), self._log)
+            Image.MAX_IMAGE_PIXELS = None
+            apercus = {}
+            for f in r["fichiers"]:
+                img = Image.open(f)
+                img.thumbnail((800, 800), Image.LANCZOS)
+                buf = io.BytesIO()
+                img.convert("RGB").save(buf, format="JPEG", quality=80)
+                apercus[Path(f).name] = base64.b64encode(buf.getvalue()).decode()
+            inconnues = [n for n, o in r["surfaces"].items() if o != "palette"]
+            self._log(f"[SATMAP PROPRE] Terminé en {r['duree_s']} s : {', '.join(Path(f).name for f in r['fichiers'])}")
+            return {"ok": True, "fichiers": r["fichiers"], "apercus": apercus, "cote": r["cote"],
+                    "m_par_px": round(r["m_par_px"], 3), "duree_s": r["duree_s"], "hors_palette": inconnues}
+        except Exception as e:
+            import traceback
+            self._log(f"[SATMAP PROPRE] Échec : {e}")
+            return {"ok": False, "error": str(e), "traceback": traceback.format_exc()[-800:]}
+
     def pick_any_file(self, extensions: list) -> dict:
         """Ouvre un dialogue de sélection de fichier sans copier — retourne le chemin absolu."""
         window = webview.windows[0] if webview.windows else None

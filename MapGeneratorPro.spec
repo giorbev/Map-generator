@@ -24,6 +24,8 @@ a = Analysis(
         ('data/Textures_ArmaReforger/vanilla_base', 'data/Textures_ArmaReforger/vanilla_base'),
         # Règles des biomes climatiques (biomes_climat.py)
         ('data/biomes_climat', 'data/biomes_climat'),
+        # Palette de la satmap propre (satmap_propre.py ; méthode et palette d'origine : Ben, Reforger Mapper, MIT)
+        ('data/satmap_propre', 'data/satmap_propre'),
     ],
     hiddenimports=[
         # PyWebView
