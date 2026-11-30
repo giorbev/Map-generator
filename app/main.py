@@ -35,8 +35,7 @@ os.chdir(str(_RUNTIME_DIR))
 sys.path.append(str(_RUNTIME_DIR))
 
 # Import module partagé pour chemins catalog
-from catalog_config import (USER_DIR as _USER_DIR, TEXTURES_USER_DIR as _TEXTURES_USER_DIR, get_catalog_path,
-                            get_emat_dir, get_middles_dir, get_project_textures_dir, ensure_project_textures)
+from catalog_config import USER_DIR as _USER_DIR
 # Import module unique de résolution projet
 import project_reader
 
@@ -69,23 +68,6 @@ def _load_settings(key: str, default=None):
     except Exception:
         pass
     return default
-
-def _init_first_launch() -> None:
-    """Crée le dossier modèle des textures au premier lancement : vide, MGP ne livre aucun fichier de BI
-    (.emat, middles). L'utilisateur peut y déposer ses propres copies ; sinon la satmap propre s'en passe."""
-    marker = _TEXTURES_USER_DIR / ".initialized"
-    if marker.exists():
-        return
-    try:
-        for sub in ("emat", "texture_Middle"):
-            (_TEXTURES_USER_DIR / sub).mkdir(parents=True, exist_ok=True)
-        catalog = _TEXTURES_USER_DIR / "catalog.json"
-        if not catalog.exists():
-            catalog.write_text("{}", encoding="utf-8")
-        marker.write_text("ok", encoding="utf-8")
-        print(f"[INIT] Premier lancement : dossier modèle des textures créé (vide) dans {_TEXTURES_USER_DIR}")
-    except Exception as e:
-        print(f"[INIT] Erreur de création du dossier modèle des textures : {e}")
 
 WEB_DIR = _APP_DIR / "web"
 PROJECTS_DIR = _USER_DIR / "data" / "projects"
@@ -1174,7 +1156,7 @@ class Api:
             with contextlib.redirect_stdout(buf):
                 if mode == "inspect":
                     rc = mode_inspect(*args, threshold=0.01, output_dir=dest_dir, tile_size_m=grid["tile_size_m"],
-                                      catalog_path=get_catalog_path(_session["current_project_path"]), **common)
+                                      palette=self._satmap_propre_contexte()["palette"], **common)
                     img_path = dest_dir / f"tile_{tx}_{ty}_cleanup.png"
                 elif mode == "weights":
                     rc = mode_weights(*args, output_dir=dest_dir, **common)
@@ -1425,134 +1407,8 @@ class Api:
 
     # ── Textures du projet ───────────────────────────────────────────────────────
 
-    def _textures_context(self) -> dict:
-        """Dossier de textures du projet, addon et .terr ; {"ok": False, "error"} si incomplet."""
-        if not _session["current_project_path"]:
-            return {"ok": False, "error": "Aucun projet ouvert"}
-        proj = Path(_session["current_project_path"])
-        tex = ensure_project_textures(proj)
-        if not tex["ok"]:
-            return tex
-        rp = project_reader.get_terrain_dirs(proj)
-        if not rp.get("ok"):
-            return {"ok": False, "error": rp.get("error")}
-        if not rp.get("terr_file"):
-            return {"ok": False, "error": "Fichier .terr introuvable dans le dossier du terrain"}
-        return {"ok": True, "textures_dir": get_project_textures_dir(proj),
-                "addon_dir": Path(project_reader.get_addon_path(proj)["addon_path"]),
-                "terr_file": Path(rp["terr_file"])}
-
-    def textures_status(self) -> dict:
-        """État des textures du projet : une ligne par matériau du .terr (lecture seule)."""
-        ctx = self._textures_context()
-        if not ctx["ok"]:
-            return ctx
-        try:
-            from textures_sync import textures_status
-            return textures_status(ctx["textures_dir"], ctx["addon_dir"], ctx["terr_file"], _TEXTURES_USER_DIR)
-        except Exception as e:
-            return {"ok": False, "error": str(e)}
-
-    def textures_sync(self) -> dict:
-        """Synchronise les textures du projet avec le .terr et l'addon (.emat, middles, catalog.json)."""
-        ctx = self._textures_context()
-        if not ctx["ok"]:
-            return ctx
-        try:
-            from textures_sync import sync_textures
-            self._log("[TEXTURES] Synchronisation avec le .terr et l'addon...")
-            r = sync_textures(ctx["textures_dir"], ctx["addon_dir"], ctx["terr_file"], _TEXTURES_USER_DIR)
-            if not r["ok"]:
-                self._log(f"[TEXTURES] Erreur : {r['error']}")
-                return r
-            self._log(f"[TEXTURES] .emat ajoutés : {len(r['emat_added'])}, mis à jour : {len(r['emat_updated'])}, "
-                      f"middles ajoutés : {len(r['middles_added'])}, entrées du catalog écrites : {len(r['entries_written'])}")
-            for item in r["middle_missing"]:
-                self._log(f"[TEXTURES] Middle manquant : {item['emat']} -> {item['middle']}")
-            for name in r["emat_missing"]:
-                self._log(f"[TEXTURES] .emat introuvable (ni addon ni projet) : {name}")
-            for name in r["parent_missing"]:
-                self._log(f"[TEXTURES] Parent introuvable : {name}")
-            return r
-        except Exception as e:
-            return {"ok": False, "error": str(e)}
-
-    def textures_set_middle(self, emat_name: str, image_path: str = "") -> dict:
-        """Choix manuel du middle d'un matériau ; image_path vide retire le choix manuel."""
-        ctx = self._textures_context()
-        if not ctx["ok"]:
-            return ctx
-        try:
-            from textures_sync import set_manual_middle
-            r = set_manual_middle(ctx["textures_dir"], emat_name, image_path)
-            if r["ok"] and r.get("changed"):
-                what = r.get("middle") or "choix manuel retiré"
-                self._log(f"[TEXTURES] Middle de {emat_name} : {what}")
-            return r
-        except Exception as e:
-            return {"ok": False, "error": str(e)}
-
-    def textures_thumbnails(self, size: int = 64) -> dict:
-        """Vignettes des middles teintés, en JPEG base64 : {"ok", "thumbs": {emat: b64}}."""
-        ctx = self._textures_context()
-        if not ctx["ok"]:
-            return ctx
-        try:
-            from textures_sync import middle_thumbnails
-            return {"ok": True, "thumbs": middle_thumbnails(ctx["textures_dir"], ctx["terr_file"], int(size))}
-        except Exception as e:
-            return {"ok": False, "error": str(e)}
-
-    def textures_open_dir(self, kind: str) -> dict:
-        """Ouvre l'explorateur sur le dossier des .emat (kind="emat") ou des middles (kind="middles") du projet."""
-        if not _session["current_project_path"]:
-            return {"ok": False, "error": "Aucun projet ouvert"}
-        proj = _session["current_project_path"]
-        dirs = {"emat": get_emat_dir(proj), "middles": get_middles_dir(proj)}
-        if kind not in dirs:
-            return {"ok": False, "error": f"Dossier inconnu : {kind}"}
-        return self.open_file_location(str(dirs[kind]))
-
 
     # ── Satmap ───────────────────────────────────────────────────────────────────
-
-    def check_satmap_catalog(self) -> dict:
-        """Vérifie le catalog.json et résout les chemins terrain."""
-        if not _session["current_project_path"]:
-            return {"ok": False, "error": "Aucun projet ouvert"}
-        try:
-            proj = Path(_session["current_project_path"])
-            data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
-            paths = data.get("paths", {})
-
-            # Ignorer catalog_json du project.json (legacy), utiliser celui de <projet>/textures/
-            if "catalog_json" in paths:
-                print("[INFO] Clé 'catalog_json' ignorée dans project.json (legacy)")
-
-            catalog_path = get_catalog_path(proj)
-            if not catalog_path.exists():
-                return {"ok": False, "error": "catalog.json du projet introuvable — synchronisez dans l'onglet Textures"}
-            cat = json.loads(catalog_path.read_text(encoding="utf-8"))
-            n_entries = len(cat)
-            # Résoudre terrain_dir depuis addon_reforger
-            terrain_dir = ""
-            terrain_ok = False
-            try:
-                rp = self._get_terrain_dirs()
-                if rp.get("ok"):
-                    terrain_dir = rp.get("terrain_dir", "")
-                    terrain_ok = bool(terrain_dir and Path(terrain_dir).exists())
-            except Exception:
-                pass
-            return {
-                "ok": True,
-                "catalog_name": catalog_path.name,
-                "n_entries": n_entries,
-                "terrain_dir": terrain_dir,
-                "terrain_ok": terrain_ok,
-            }
-        except Exception as e:
-            return {"ok": False, "error": str(e)}
 
     def _heights_for_sea(self, proj: Path, rp: dict, grid: dict, data_dir: Path, tile_prefix: str, tag: str):
         """Altitudes (nord en haut) pour la mer : terrain Workbench (.bterr de .EditorData, retouches comprises) ;
@@ -1616,9 +1472,10 @@ class Api:
             realiste = style == "realiste"
             if realiste:
                 from fond_realiste import find_satmap_fine
-            satmap = None if militaire else (find_satmap_fine(gen_dir) if realiste else find_satmap(gen_dir))
+            sat_dir = proj / "outputs" / "satmap_propre"
+            satmap = None if militaire else (find_satmap_fine(sat_dir) if realiste else find_satmap(sat_dir))
             if satmap is None and not militaire:
-                return {"ok": False, "error": "Aucune satmap dans outputs/generated : générez d'abord la satmap (onglet SATMAP V2.0)"}
+                return {"ok": False, "error": "Aucune satmap dans outputs/satmap_propre : générez d'abord la satmap (onglet SATMAP PROPRE)"}
             grid = self._get_project_grid()
             if not grid.get("ok"):
                 return {"ok": False, "error": grid["error"]}
@@ -1926,103 +1783,6 @@ class Api:
             traceback.print_exc()
             self._log(f"[CARTE2D] Échec : {type(e).__name__}: {e}")
             return {"ok": False, "error": f"{type(e).__name__}: {e}"}
-
-    def generate_satmap_v2(self, resolution: int) -> dict:
-        """Lance la génération Satmap v2.0 (mode texturé, textures du projet)."""
-        if not _session["current_project_path"]:
-            return {"ok": False, "error": "Aucun projet ouvert"}
-        try:
-            # Vérifier grille configurée
-            grid = self._get_project_grid()
-            if not grid.get("ok"):
-                return {"ok": False, "error": grid["error"]}
-
-            import base64, io
-            from PIL import Image
-            proj = Path(_session["current_project_path"])
-            data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
-            paths = data.get("paths", {})
-
-            # Ignorer catalog_json du project.json (legacy)
-            if "catalog_json" in paths:
-                print("[INFO] Clé 'catalog_json' ignorée dans project.json (legacy)")
-
-            catalog_path = get_catalog_path(proj)
-            if not catalog_path.exists():
-                return {"ok": False, "error": "catalog.json introuvable"}
-
-            rp = self._get_terrain_dirs()
-            if not rp.get("ok"):
-                return {"ok": False, "error": f"Addon invalide : {rp.get('error')}"}
-            terrain_dir = Path(rp["terrain_dir"])
-            terr_file = rp.get("terr_file")
-            # Sortie
-            output_dir = proj / "outputs" / "generated"
-            output_dir.mkdir(parents=True, exist_ok=True)
-
-            # Middles du projet (couleurs unies si le dossier manque)
-            middles_dir = get_middles_dir(proj)
-            if not middles_dir.exists():
-                middles_dir = None
-                self._log("[SATMAP] Dossier des middles du projet introuvable : couleurs unies")
-
-            # Calculer échelle depuis grille
-            echelle_m_per_px = grid["tile_size_m"] / grid["surface_tile_px"]
-            self._log(f"[SATMAP] Échelle : {echelle_m_per_px:.3f} m/px (tile_size_m={grid['tile_size_m']}, surface_tile_px={grid['surface_tile_px']})")
-
-            # Générer satmap
-            from satmap_v2_textured_v2 import generate_satmap_v2_textured_complete
-            emat_dir = get_emat_dir(proj)
-
-            # Chemin temporaire (sera remplacé par le nommage selon règles dans la fonction)
-            temp_output_path = output_dir / "satmap_v2_textured_temp.png"
-
-            stats = generate_satmap_v2_textured_complete(
-                terrain_dir, catalog_path, temp_output_path,
-                grid["grid_w"], grid["num_blk"],
-                terr_file=terr_file, mode="textured",
-                target_resolution=resolution if resolution != 0 else None, verbose=True,
-                middles_dir=middles_dir,
-                emat_dir=emat_dir,
-                echelle_m_per_px=echelle_m_per_px
-            )
-
-            if not stats or "output_path" not in stats:
-                return {"ok": False, "error": "Fichier satmap non généré"}
-
-            output_path = Path(stats["output_path"])
-            if not output_path.exists():
-                return {"ok": False, "error": f"Fichier non trouvé : {output_path}"}
-
-            self._log(f"[SATMAP] Sauvegardé : {output_path.name}")
-
-            # Thumbnail base64
-            Image.MAX_IMAGE_PIXELS = None
-            img = Image.open(str(output_path))
-            img.thumbnail((800, 800), Image.LANCZOS)
-            buf = io.BytesIO()
-            img.convert("RGB").save(buf, format="JPEG", quality=80)
-            img_b64 = base64.b64encode(buf.getvalue()).decode()
-
-            # Lire dimensions réelles
-            w, h = img.size
-
-            self._log(f"[SATMAP] Satmap v2.0 générée : {output_path.name}")
-            return {
-                "ok": True,
-                "filename": output_path.name,
-                "output_path": str(output_path),
-                "img_b64": img_b64,
-                "ext": "jpeg",
-                "stats": {
-                    "size": stats.get("size", f"{w}x{h}"),
-                    "missing_layers": stats.get("missing_layers", 0),
-                    "material_issues": stats.get("material_issues", 0),
-                }
-            }
-        except Exception as e:
-            import traceback
-            return {"ok": False, "error": str(e), "traceback": traceback.format_exc()[-800:]}
 
     # ── Satmap propre (aucun fichier du jeu : masques officiels du Workbench + palette + relief) ──────────
 
@@ -2792,12 +2552,6 @@ class Api:
     def _load_project_internal(self, path: str, data: dict):
         _session["current_project_path"] = path
         _session["current_project"] = data
-        # Textures du projet : copie du dossier modèle si le projet n'en a pas encore
-        tex = ensure_project_textures(path)
-        if not tex["ok"]:
-            self._log(f"[TEXTURES] WARNING : {tex['error']}")
-        elif tex["copied"]:
-            self._log(f"[TEXTURES] Dossier modèle copié dans {tex['textures_dir']}")
         # Charger matériaux depuis .terr
         self._load_materials_from_terr()
         # Détecter et logger grille projet
@@ -2831,7 +2585,6 @@ class Api:
 # ── Lancement ─────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     api = Api()
-    _init_first_launch()
 
     # Fichier d'entrée : accueil animé
     accueil_path = WEB_DIR / "accueil_preview.html"

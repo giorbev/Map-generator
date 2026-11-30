@@ -19,7 +19,7 @@ from typing import Dict, List, Tuple, Optional
 
 # Import modules terrain
 from edds_decoder import decode_edds_layer, extract_all_weights
-from satmap_v2_textured_v2 import load_catalog, sample_middle_tiled, get_material_middle as satmap_material_middle
+from satmap_propre import entree as couleur_palette
 
 
 # ============================================================================
@@ -167,11 +167,11 @@ def mode_inspect(
     tile_prefix: str,
     output_dir: Path,
     tile_size_m: float,
-    catalog_path: Path
+    palette: dict
 ):
     """
     Génère une image 800×800 de la tile avec:
-    - Fond = rendu texturé comme la satmap (middles teintés, échelle tile_size_m), ou noir si catalogue absent
+    - Fond = couleurs de la palette de la satmap propre (une couleur unie par surface, pondérée par les poids)
     - Coordonnées LRS2 + liste matériaux avec %
     - Matériaux < threshold en rouge
     - Matériaux > 50% en vert
@@ -206,55 +206,35 @@ def mode_inspect(
         print("[ERR] Impossible de lire le _layer.dds")
         return 1
 
-    # Charger catalogue (celui du projet)
-    middles_dir = catalog_path.parent / "texture_Middle"
-    emat_dir = catalog_path.parent / "emat"
-
-    if not catalog_path.exists():
-        print(f"[WARN] Catalogue introuvable: {catalog_path}")
-        print("[INFO] Rendu texturé désactivé, fond noir utilisé")
-        catalog = {}
-        use_textures = False
-    else:
-        catalog = load_catalog(catalog_path)
-        print(f"[INFO] Catalogue chargé : {catalog_path.absolute()}")
-        use_textures = middles_dir.exists()
-        if not use_textures:
-            print(f"[WARN] Dossier middles introuvable: {middles_dir}")
-            print("[INFO] Rendu texturé désactivé, fond noir utilisé")
-
-    # 1. Rendu texturé (taille du _layer) avec les middles de la satmap, ou fond noir si désactivé
+    # 1. Rendu en couleurs de la palette de la satmap propre (une couleur unie par surface, pondérée par les poids)
     size = pixels.shape[0]
     img_512 = np.zeros((size, size, 3), dtype=np.float32)
+    bs = size // num_blk
 
-    if use_textures:
-        print("[RENDER] Génération rendu texturé...")
-        middles_cache = {}
-        m_per_px = tile_size_m / size
-        bs = size // num_blk
+    def _nom(mat_id):
+        if mat_id >= len(surfaces):
+            return ""
+        n = surfaces[mat_id]
+        if isinstance(n, dict):
+            n = n.get("emat", n.get("name", ""))
+        return str(n).replace(".emat", "")
 
-        for (bx, by), (mat_ids, _index) in lrs2_blocks.items():
-            if len(mat_ids) == 0:
+    for (bx, by), (mat_ids, _index) in lrs2_blocks.items():
+        if len(mat_ids) == 0:
+            continue
+        x0, y0 = bx * bs, by * bs
+        raw = pixels[y0:y0 + bs, x0:x0 + bs, :]
+        block_canvas = np.zeros((bs, bs, 3), dtype=np.float32)
+        total_w = np.zeros((bs, bs), dtype=np.float32)
+        for slot, mat_id in enumerate(mat_ids[:min(7, raw.shape[2])]):
+            w = raw[:, :, slot]
+            if np.max(w) < 0.001:
                 continue
-            x0, y0 = bx * bs, by * bs
-            # Coordonnées dans la carte entière : motifs continus d'une tuile à l'autre
-            x0_global, y0_global = tx * size + x0, ty * size + y0
-            raw = pixels[y0:y0 + bs, x0:x0 + bs, :]
-
-            block_canvas = np.zeros((bs, bs, 3), dtype=np.float32)
-            total_w = np.zeros((bs, bs), dtype=np.float32)
-            for slot, mat_id in enumerate(mat_ids[:min(7, raw.shape[2])]):
-                w = raw[:, :, slot]
-                if np.max(w) < 0.001:
-                    continue
-                middle = satmap_material_middle(mat_id, catalog, surfaces, middles_dir, middles_cache, m_per_px=m_per_px, emat_dir=emat_dir)
-                block_canvas += w[:, :, None] * sample_middle_tiled(middle, x0_global, y0_global, bs, bs)
-                total_w += w
-
-            total_w = np.where(total_w < 0.001, 1.0, total_w)
-            img_512[y0:y0 + bs, x0:x0 + bs] = block_canvas / total_w[:, :, None]
-    else:
-        print("[RENDER] Fond noir (textures désactivées)")
+            rgb = np.array(couleur_palette(palette, _nom(mat_id))[0][:3], dtype=np.float32)
+            block_canvas += w[:, :, None] * rgb
+            total_w += w
+        total_w = np.where(total_w < 0.001, 1.0, total_w)
+        img_512[y0:y0 + bs, x0:x0 + bs] = block_canvas / total_w[:, :, None]
 
     img_512 = np.clip(img_512, 0, 255).astype(np.uint8)
 

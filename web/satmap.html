@@ -114,9 +114,7 @@ body{background:var(--bg-0);font-family:var(--font-body);color:var(--text);displ
 </div>
 
 <div class="tabs">
-  <button class="tab active" onclick="switchTab('textures',this)" data-i18n="tex.tab">TEXTURES</button>
-  <button class="tab" onclick="switchTab('propre',this);loadPropre()" data-i18n="propre.tab">SATMAP PROPRE</button>
-  <button class="tab" onclick="switchTab('v2',this)" data-i18n="satmap.v2">SATMAP V2.0</button>
+  <button class="tab active" onclick="switchTab('propre',this);loadPropre()" data-i18n="propre.tab">SATMAP PROPRE</button>
   <button class="tab" onclick="switchTab('map2d',this)" data-i18n="map2d.tab">CARTE 2D</button>
   <button class="tab" onclick="switchTab('topo',this)" data-i18n="topo.tab">TOPO</button>
   <button class="tab" onclick="switchTab('eau',this)" data-i18n="eau.tab">EAU</button>
@@ -124,29 +122,8 @@ body{background:var(--bg-0);font-family:var(--font-body);color:var(--text);displ
 
 <div class="content">
 
-  <!-- ── TEXTURES ── -->
-  <div class="tab-panel active" id="panel-textures">
-    <div class="info-box" data-i18n="tex.info">Textures du projet</div>
-    <div class="tex-bar">
-      <button class="btn-primary" id="btn-tex-sync" onclick="syncTextures()" data-i18n="tex.sync.btn">Synchroniser</button>
-      <button class="btn-secondary" onclick="openTexDir('emat')" data-i18n="tex.open.emat">Dossier .emat</button>
-      <button class="btn-secondary" onclick="openTexDir('middles')" data-i18n="tex.open.middles">Dossier middles</button>
-      <label class="tex-filter"><input type="checkbox" id="tex-only-problems" onchange="renderTextures()"> <span data-i18n="tex.filter">Problemes seulement</span></label>
-    </div>
-    <div id="tex-status" class="hidden status"></div>
-    <div class="tex-counts" id="tex-counts"></div>
-    <table class="tex-table">
-      <thead><tr>
-        <th>ID</th><th data-i18n="tex.col.material">Materiau</th><th data-i18n="tex.col.origin">Origine</th>
-        <th data-i18n="tex.col.middle">Middle</th><th data-i18n="tex.col.state">Etat</th><th>Tint</th>
-        <th data-i18n="tex.col.preview">Apercu</th><th></th>
-      </tr></thead>
-      <tbody id="tex-body"></tbody>
-    </table>
-  </div>
-
   <!-- ── SATMAP PROPRE ── -->
-  <div class="tab-panel" id="panel-propre">
+  <div class="tab-panel active" id="panel-propre">
     <div class="info-box" data-i18n="propre.info">
       Satmap sans aucun fichier du jeu.
     </div>
@@ -192,60 +169,6 @@ body{background:var(--bg-0);font-family:var(--font-body);color:var(--text);displ
       <button class="btn-secondary hidden" id="btn-open-propre" onclick="openPropreFolder()" data-i18n="satmap.open.out">&#128193; Ouvrir dossier sortie</button>
     </div>
     <div class="info-box" style="margin-top:12px" data-i18n="propre.credits">Méthode et palette d'origine : Ben (benjibossk), Reforger Mapper, licence MIT.</div>
-  </div>
-
-  <!-- ── SATMAP V2.0 ── -->
-  <div class="tab-panel" id="panel-v2">
-    <div class="info-box" data-i18n="satmap.pipeline.info">
-      Layer.dds + LRS2 Pipeline — reads raw .edds from .EditorData, parses LRS2 chunks from .Data/.ttile. Texture mode: quality with middle BCR textures.
-    </div>
-
-    <!-- Catalog status -->
-    <div class="section-title" data-i18n="satmap.catalog">Catalogue textures</div>
-    <div class="catalog-status">
-      <div class="cat-dot" id="cat-dot"></div>
-      <div class="cat-label" id="cat-label" data-i18n="satmap.checking">Verification...</div>
-    </div>
-    <div id="tex-warning" class="info-box warning hidden"></div>
-
-    <div class="divider"></div>
-
-    <!-- Configuration -->
-    <div class="section-title" data-i18n="satmap.config">Configuration</div>
-    <div class="config-grid">
-      <div class="field">
-        <label data-i18n="satmap.terrain.dir">Dossier Terrain/</label>
-        <input type="text" id="terrain-dir" placeholder="Chemin auto-detecte depuis addon_reforger" readonly style="color:var(--text-3)">
-      </div>
-      <div class="field">
-        <label data-i18n="satmap.resolution">Resolution finale</label>
-        <select id="resolution-select">
-          <option value="4096">4k (4096x4096)</option>
-          <option value="8192">8k (8192x8192)</option>
-          <option value="0">Native (résolution carte)</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="divider"></div>
-
-    <!-- Generation -->
-    <div class="section-title" data-i18n="satmap.gen">Generation</div>
-    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
-      <button class="btn-primary" id="btn-gen-satmap" onclick="generateSatmap()" disabled data-i18n="satmap.gen.btn">&#127912; Generer Satmap v2.0</button>
-      <div id="satmap-status" class="hidden status"></div>
-    </div>
-
-    <img id="satmap-img" class="preview-img hidden" alt="Satmap v2.0">
-    <div id="satmap-stats" class="stat-row hidden">
-      <div class="stat-card"><div class="stat-val" id="s-size">---</div><div class="stat-lbl" data-i18n="satmap.size">Taille</div></div>
-      <div class="stat-card"><div class="stat-val" id="s-missing">---</div><div class="stat-lbl" data-i18n="satmap.missing">Layers manquants</div></div>
-      <div class="stat-card"><div class="stat-val" id="s-issues">---</div><div class="stat-lbl" data-i18n="satmap.fallback">Materiaux fallback</div></div>
-    </div>
-    <div id="satmap-log" class="code-block hidden"></div>
-    <div style="margin-top:10px">
-      <button class="btn-secondary hidden" id="btn-open-satmap" onclick="openSatmapFolder()" data-i18n="satmap.open.out">&#128193; Ouvrir dossier sortie</button>
-    </div>
   </div>
 
   <!-- ── CARTE 2D ── -->
@@ -413,7 +336,6 @@ body{background:var(--bg-0);font-family:var(--font-body);color:var(--text);displ
 </div>
 
 <script>
-var _satmapPath = null;
 
 function goNav() { if (window.pywebview) window.pywebview.api.go_navigation(); }
 
@@ -447,11 +369,7 @@ function initApp() {
   window.pywebview.api.get_current_project().then(function(proj) {
     if (proj) document.getElementById('header-proj').textContent = proj.name + ' | V8.4.0';
   });
-  checkCatalog();
-  loadTextures();
-  // Le tableau est construit en JS : le reconstruire au changement de langue
-  var langBtn = document.getElementById('mgp-lang-btn');
-  if (langBtn) langBtn.addEventListener('click', function() { renderTextures(); renderTexWarning(); });
+  loadPropre();
 }
 // Une seule initialisation, après i18n.js (chargé en fin de page) et l'API pywebview
 var _started = false;
@@ -462,214 +380,6 @@ function startOnce() {
 }
 window.addEventListener('pywebviewready', startOnce);
 window.addEventListener('load', startOnce);
-
-// ── Textures du projet ────────────────────────────────────────────────────────
-var _tex = null, _thumbs = {};
-
-function loadTextures() {
-  window.pywebview.api.textures_status().then(function(res) {
-    _tex = res;
-    renderTextures();
-    renderTexWarning();
-  });
-  window.pywebview.api.textures_thumbnails(64).then(function(res) {
-    _thumbs = (res && res.ok) ? res.thumbs : {};
-    renderTextures();
-  });
-}
-
-function isProblem(r) {
-  return r.needs_sync || r.middle_state === 'missing' || r.middle_state === 'not_in_catalog';
-}
-
-function stateBadge(r) {
-  if (r.middle_state === 'ok') {
-    var src = r.middle_source ? T('tex.src.' + r.middle_source) : 'OK';
-    return '<span class="tex-badge ' + (r.manual ? 'info' : 'ok') + '">' + esc(src) + '</span>';
-  }
-  if (r.middle_state === 'none') return '<span class="tex-badge info">' + T('tex.state.none') + '</span>';
-  if (r.middle_state === 'missing') return '<span class="tex-badge bad">' + T('tex.state.missing') + '</span>';
-  return '<span class="tex-badge bad">' + T('tex.state.not_in_catalog') + '</span>';
-}
-
-function renderTextures() {
-  var body = document.getElementById('tex-body');
-  var counts = document.getElementById('tex-counts');
-  if (!_tex) return;
-  if (!_tex.ok) {
-    counts.innerHTML = '';
-    body.innerHTML = '<tr><td colspan="8" style="color:var(--err)">' + esc(_tex.error) + '</td></tr>';
-    return;
-  }
-  var c = _tex.counts;
-  function cnt(n, key, cls) { return '<div class="tex-count ' + (n > 0 ? cls : '') + '"><b>' + n + '</b>' + T(key) + '</div>'; }
-  counts.innerHTML = cnt(c.total, 'tex.n.total', '') + cnt(c.ok, 'tex.n.ok', '') + cnt(c.from_addon, 'tex.n.addon', '') +
-    cnt(c.needs_sync, 'tex.n.sync', 'warn') + cnt(c.missing, 'tex.n.missing', 'bad') +
-    cnt(c.not_in_catalog, 'tex.n.notcat', 'bad') + cnt(c.none, 'tex.n.none', '') + cnt(c.manual, 'tex.n.manual', '');
-  var only = document.getElementById('tex-only-problems').checked;
-  var rows = _tex.materials.filter(function(r) { return !only || isProblem(r); });
-  if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="8" class="tex-sub">' + T(only ? 'tex.no.problem' : 'tex.empty') + '</td></tr>';
-    return;
-  }
-  body.innerHTML = rows.map(function(r, i) {
-    var tint = r.tint ? 'rgb(' + r.tint.slice(0, 3).join(',') + ')' : 'transparent';
-    var thumb = _thumbs[r.emat] ? '<img class="tex-thumb" src="data:image/jpeg;base64,' + _thumbs[r.emat] + '">' : '<div class="tex-nothumb"></div>';
-    var middle = r.middle ? esc(r.middle) : (r.middle_ref ? '<span class="tex-sub">' + esc(r.middle_ref) + '</span>' : '<span class="tex-sub">—</span>');
-    var sub = r.needs_sync ? '<div style="margin-top:3px"><span class="tex-badge warn">' + T('tex.state.sync') + '</span></div>' : '';
-    if (r.middle_state === 'missing' && r.middle_ref && !r.middle_in_addon) sub += '<div class="tex-sub">' + T('tex.out.of.addon') + '</div>';
-    var act = '<button class="btn-secondary" onclick="chooseMiddle(' + r.id + ')">' + T('tex.choose') + '</button>';
-    if (r.manual) act += '<button class="btn-secondary" onclick="clearMiddle(' + r.id + ')">' + T('tex.unmanual') + '</button>';
-    return '<tr><td class="tex-sub">' + r.id + '</td>' +
-      '<td>' + esc(r.name) + '<div class="tex-sub">' + esc(r.path) + '</div></td>' +
-      '<td>' + T('tex.origin.' + r.origin) + '</td>' +
-      '<td>' + middle + '</td>' +
-      '<td>' + stateBadge(r) + sub + '</td>' +
-      '<td><span class="tex-swatch" style="background:' + tint + '" title="' + esc(r.tint ? r.tint.join(', ') : '') + '"></span></td>' +
-      '<td>' + thumb + '</td>' +
-      '<td><div class="tex-act">' + act + '</div></td></tr>';
-  }).join('');
-}
-
-function matById(id) {
-  return _tex && _tex.ok ? _tex.materials.filter(function(r) { return r.id === id; })[0] : null;
-}
-
-function renderTexWarning() {
-  var box = document.getElementById('tex-warning');
-  if (!_tex || !_tex.ok) { box.classList.add('hidden'); return; }
-  var c = _tex.counts, parts = [];
-  if (c.missing) parts.push(T('tex.warn.missing', {n: c.missing}));
-  if (c.not_in_catalog) parts.push(T('tex.warn.notcat', {n: c.not_in_catalog}));
-  if (c.needs_sync) parts.push(T('tex.warn.sync', {n: c.needs_sync}));
-  if (!parts.length) { box.classList.add('hidden'); return; }
-  box.innerHTML = '&#9888; ' + parts.join(' — ') + ' — <a href="#" style="color:var(--warn)" onclick="goTexturesTab();return false">' + T('tex.warn.link') + '</a>';
-  box.classList.remove('hidden');
-}
-
-function goTexturesTab() {
-  switchTab('textures', document.querySelector('.tab'));
-}
-
-function syncTextures() {
-  var btn = document.getElementById('btn-tex-sync');
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span>' + T('loading');
-  window.pywebview.api.textures_sync().then(function(res) {
-    btn.disabled = false;
-    btn.innerHTML = T('tex.sync.btn');
-    if (res && res.ok) {
-      var bad = res.middle_missing.length + res.emat_missing.length;
-      showStatus('tex-status', bad ? 'err' : 'ok', T('tex.sync.done', {
-        added: res.emat_added.length, updated: res.emat_updated.length,
-        middles: res.middles_added.length, missing: res.middle_missing.length}));
-      flashSaved();
-    } else {
-      showStatus('tex-status', 'err', res ? res.error : T('tex.sync.error'));
-    }
-    loadTextures();
-  }).catch(function(e) {
-    btn.disabled = false;
-    btn.innerHTML = T('tex.sync.btn');
-    showStatus('tex-status', 'err', String(e && e.message ? e.message : e));
-  });
-}
-
-function chooseMiddle(id) {
-  var r = matById(id);
-  if (!r) return;
-  window.pywebview.api.pick_any_file(['png', 'jpg', 'jpeg', 'tif', 'tiff', 'tga', 'edds', 'dds']).then(function(f) {
-    if (!f || !f.ok) return;
-    window.pywebview.api.textures_set_middle(r.emat, f.path).then(function(res) {
-      if (res && res.ok) { showStatus('tex-status', 'ok', T('tex.manual.done', {mat: r.name, middle: res.middle})); flashSaved(); }
-      else showStatus('tex-status', 'err', res ? res.error : '?');
-      loadTextures();
-    });
-  });
-}
-
-function clearMiddle(id) {
-  var r = matById(id);
-  if (!r) return;
-  window.pywebview.api.textures_set_middle(r.emat, '').then(function(res) {
-    if (res && res.ok) showStatus('tex-status', 'ok', T('tex.manual.cleared', {mat: r.name}));
-    else showStatus('tex-status', 'err', res ? res.error : '?');
-    loadTextures();
-  });
-}
-
-function openTexDir(kind) {
-  window.pywebview.api.textures_open_dir(kind);
-}
-
-// ── Catalog ───────────────────────────────────────────────────────────────────
-function checkCatalog() {
-  if (!window.pywebview) return;
-  window.pywebview.api.check_satmap_catalog().then(function(res) {
-    var dot = document.getElementById('cat-dot');
-    var lbl = document.getElementById('cat-label');
-    var btn = document.getElementById('btn-gen-satmap');
-    if (res && res.ok) {
-      dot.className = 'cat-dot ok';
-      lbl.textContent = 'Catalogue : ' + res.catalog_name + ' (' + res.n_entries + ' entrees)';
-      btn.disabled = !res.terrain_ok;
-      if (res.terrain_dir) document.getElementById('terrain-dir').value = res.terrain_dir;
-      if (!res.terrain_ok) {
-        lbl.textContent += ' — Dossier Terrain introuvable (configurez addon_reforger)';
-        dot.className = 'cat-dot err';
-      }
-    } else {
-      dot.className = 'cat-dot err';
-      lbl.textContent = res ? res.error : window._i18n.t('satmap.catalog.not.found');
-      btn.disabled = true;
-    }
-  });
-}
-
-// ── Generation Satmap V2 ──────────────────────────────────────────────────────
-function generateSatmap() {
-  if (!window.pywebview) return;
-  var btn = document.getElementById('btn-gen-satmap');
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span>' + window._i18n.t('loading');
-  showStatus('satmap-status', 'ok', window._i18n.t('satmap.gen.running'));
-  var resolution = parseInt(document.getElementById('resolution-select').value);
-  window.pywebview.api.generate_satmap_v2(resolution).then(function(res) {
-    btn.disabled = false;
-    btn.innerHTML = window._i18n.t('satmap.gen.btn');
-    if (res && res.ok) {
-      showStatus('satmap-status', 'ok', 'Satmap generee : ' + res.filename);
-      // Afficher image
-      if (res.img_b64) {
-        var img = document.getElementById('satmap-img');
-        img.src = 'data:image/' + (res.ext || 'jpeg') + ';base64,' + res.img_b64;
-        img.classList.remove('hidden');
-        img.onclick = function() { this.classList.toggle('zoomed'); };
-      }
-      // Stats
-      if (res.stats) {
-        document.getElementById('s-size').textContent = res.stats.size || '---';
-        document.getElementById('s-missing').textContent = res.stats.missing_layers || 0;
-        document.getElementById('s-issues').textContent = res.stats.material_issues || 0;
-        document.getElementById('satmap-stats').classList.remove('hidden');
-      }
-      document.getElementById('btn-open-satmap').classList.remove('hidden');
-      _satmapPath = res.output_path;
-      flashSaved();
-    } else {
-      showStatus('satmap-status', 'err', res ? res.error : 'Erreur generation');
-      if (res && res.traceback) {
-        var log = document.getElementById('satmap-log');
-        log.textContent = res.traceback;
-        log.classList.remove('hidden');
-      }
-    }
-  }).catch(function(e) {
-    btn.disabled = false;
-    btn.innerHTML = window._i18n.t('satmap.gen.btn');
-    showStatus('satmap-status', 'err', 'Erreur : ' + (e && e.message ? e.message : String(e)));
-  });
-}
 
 // ── Carte 2D ──────────────────────────────────────────────────────────────────
 var _map2dPath = null;
@@ -1017,11 +727,6 @@ function generatePropre() {
   }).catch(function(e) { btn.disabled = false; btn.innerHTML = window._i18n.t('propre.gen.btn'); showStatus('propre-status', 'err', String(e)); });
 }
 function openPropreFolder() { if (window.pywebview && _propreOut) window.pywebview.api.open_file_location(_propreOut); }
-
-function openSatmapFolder() {
-  if (!window.pywebview || !_satmapPath) return;
-  window.pywebview.api.open_file_location(_satmapPath);
-}
 </script>
 <script src="i18n.js"></script>
 <script src="log_panel.js"></script>

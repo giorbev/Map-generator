@@ -44,11 +44,11 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 # Imports modules existants
-from catalog_config import get_catalog_path, get_emat_dir, get_middles_dir, ensure_project_textures, USER_DIR
+from catalog_config import USER_DIR
 import project_reader
 from terrain_terr_reader import build_id_to_name
 from tile_inspector import export_json as tile_inspector_export_json
-from satmap_v2_textured_v2 import generate_satmap_v2_textured_complete
+import satmap_propre
 PROJECTS_DIR = REPO_ROOT / "data" / "projects"
 VENV_PYTHON = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
 
@@ -313,60 +313,36 @@ def get_block_budget(project_path: Path) -> dict:
 
 def generate_satmap_in_temp(project_path: Path, temp_dir: Path) -> dict:
     """
-    Genere la satmap Native dans un dossier temporaire.
+    Genere la satmap propre (version sans relief) dans un dossier temporaire, a partir des masques
+    du projet (exportes par le Workbench depuis l'app) et de sa palette, comme l'onglet SATMAP PROPRE.
+    La satmap V2 a ete retiree le 30/11/2026.
 
     Returns:
         {"ok": True, "output_path": Path} ou {"ok": False, "error": str}
     """
-    grid = get_tile_grid(project_path)
-    if not grid.get("ok"):
-        return {"ok": False, "error": grid["error"]}
-
-    terrain_dir = Path(grid["dirs"]["terrain_dir"])
-    terr_file = grid["dirs"]["terr_file"]
-
-    # Textures du projet (copie du dossier modele si absent, comme a l'ouverture dans l'app)
-    tex = ensure_project_textures(project_path)
-    if not tex["ok"]:
-        return {"ok": False, "error": tex["error"]}
-    catalog_path = get_catalog_path(project_path)
-    if not catalog_path.exists():
-        return {"ok": False, "error": f"catalog.json introuvable : {catalog_path}"}
-
-    # Calculer echelle
-    echelle_m_per_px = grid["tile_size_m"] / grid["surface_tile_px"]
-
-    # middles_dir
-    middles_dir = get_middles_dir(project_path)
-    if not middles_dir.exists():
-        middles_dir = None
-
-    # emat_dir
-    emat_dir = get_emat_dir(project_path)
-
-    # Chemin sortie temporaire
-    temp_output = temp_dir / "satmap_temp.png"
-
+    data = json.loads((project_path / "project.json").read_text(encoding="utf-8"))
     try:
-        stats = generate_satmap_v2_textured_complete(
-            terrain_dir, catalog_path, temp_output,
-            grid["grid_w"], grid["num_blk"],
-            terr_file=terr_file, mode="textured",
-            target_resolution=None, verbose=False,
-            middles_dir=middles_dir,
-            emat_dir=emat_dir,
-            echelle_m_per_px=echelle_m_per_px
-        )
+        infos = satmap_propre.infos_workbench(data.get("workbench_info_raw", ""))
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    masques = Path(data.get("paths", {}).get("satmap_propre_masques")
+                   or project_path / "outputs" / "satmap_propre" / "masques")
+    if not masques.is_dir() or not any(masques.glob("*.png")):
+        return {"ok": False, "error": f"Aucun masque exporte : {masques} (onglet SATMAP PROPRE)"}
+    palette = satmap_propre.charger_palette(satmap_propre.PALETTE_DEFAUT)
+    f_proj = project_path / "satmap_propre_palette.json"
+    if f_proj.exists():
+        for nom, e in json.loads(f_proj.read_text(encoding="utf-8")).items():
+            palette["surfaces"][nom.lower()] = {**palette["surfaces"].get(nom.lower(), {}), **e}
+    graine = int(data.get("satmap_propre", {}).get("graine", 1))
+    try:
+        r = satmap_propre.generer(masques, temp_dir, project_path / "outputs" / "cache" / "satmap_propre",
+                                  infos["cote_px"], infos["taille_m"], None, 1.0, palette, graine, lambda t: None)
     except Exception as e:
         return {"ok": False, "error": f"Erreur generation satmap : {e}"}
-
-    if not stats or "output_path" not in stats:
-        return {"ok": False, "error": "Fichier satmap non genere"}
-
-    output_path = Path(stats["output_path"])
+    output_path = Path(r["fichiers"][0])
     if not output_path.exists():
         return {"ok": False, "error": f"Fichier non trouve : {output_path}"}
-
     return {"ok": True, "output_path": output_path}
 
 
@@ -1762,7 +1738,7 @@ def cmd_valider_script(project_name: str) -> int:
     print()
 
     # Chemins sorties app
-    app_satmap = project_path / "outputs" / "generated" / "satmap_v2_textured_native.png"
+    app_satmap = project_path / "outputs" / "satmap_propre" / "satmap_propre_plat.png"
     app_scan = project_path / "outputs" / "cache" / "qtre_scan.json"
 
     # Generer avec le script (traitement independant)
@@ -1803,7 +1779,7 @@ def cmd_valider_script(project_name: str) -> int:
                     satmap_ok = False
         else:
             print(f"[!!] Satmap app absente : {app_satmap}")
-            print("     -> Generez d'abord la satmap Native depuis l'app")
+            print("     -> Generez d'abord la satmap propre depuis l'app (onglet SATMAP PROPRE)")
 
         print()
 

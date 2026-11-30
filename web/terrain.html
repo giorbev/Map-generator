@@ -146,12 +146,6 @@ body{background:var(--bg-0);height:100vh;font-family:var(--font-body);color:var(
         <button class="btn-upload" data-i18n="btn.browse" style="margin-top:10px" onclick="uploadFile('exclusion_mask')">📂 Parcourir</button>
         <button class="btn-remove hidden" id="btn-rm-excl" onclick="removeFile('exclusion_mask', this)" data-i18n="btn.delete">🗑️ Supprimer</button>
       </div>
-      <div class="upload-card" id="card-textures">
-        <div class="upload-label" data-i18n="tex.card.title">Textures du projet</div>
-        <div class="upload-hint" data-i18n="tex.card.hint">.emat, middles et catalog.json du projet</div>
-        <div id="tex-card-info" style="font-size:12px;color:var(--accent);margin-top:6px;line-height:1.4"></div>
-        <button class="btn-upload" style="margin-top:10px" onclick="goTextures()" data-i18n="tex.card.open">Onglet Textures</button>
-      </div>
     </div>
 
     <hr class="divider">
@@ -481,23 +475,6 @@ function loadPaths() {
     recap.innerHTML = html || '<em style="color:var(--text-3)">' + window._i18n.t('terrain.no.paths') + '</em>';
   });
 
-  // État des textures du projet (onglet Textures de la page Satmap)
-  window.pywebview.api.textures_status().then(function(res) {
-    var info = document.getElementById('tex-card-info');
-    if (!res || !res.ok) {
-      info.innerHTML = '<span style="color:#e8a87a">⚠️ ' + (res ? res.error : '?') + '</span>';
-      return;
-    }
-    var c = res.counts, T = window._i18n.t;
-    var bad = c.missing + c.not_in_catalog;
-    var color = bad ? 'var(--err)' : (c.needs_sync ? 'var(--warn)' : 'var(--ok)');
-    info.innerHTML = '<span style="color:' + color + '">' + (bad || c.needs_sync ? '⚠️ ' : '✅ ') +
-      T('tex.card.status', {total: c.total, ok: c.ok, missing: bad, sync: c.needs_sync}) + '</span>';
-  });
-}
-
-function goTextures() {
-  if (window.pywebview) window.pywebview.api.navigate('satmap');
 }
 
 // Confirmation en deux clics : le premier change le libellé du bouton, le second (dans les 4 s) valide

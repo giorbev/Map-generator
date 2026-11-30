@@ -48,21 +48,10 @@ TUILE = 1024                                                       # px de sorti
 MARGE = 16                                                         # px de sortie autour d'une tuile
 
 
-def find_satmap_fine(generated_dir):
-    """Satmap du projet la plus grande (satmap_v2_textured_*.png, hors temporaires), la plus récente à égalité."""
-    best = None
-    Image.MAX_IMAGE_PIXELS = None            # satmap native : 16 384 px ou plus
-    for p in Path(generated_dir).glob("satmap_v2_textured_*.png"):
-        if "temp" in p.stem:
-            continue
-        try:
-            with Image.open(p) as im:
-                key = (im.size[0], p.stat().st_mtime)
-        except Exception:
-            continue
-        if best is None or key > best[0]:
-            best = (key, p)
-    return best[1] if best else None
+def find_satmap_fine(satmap_dir):
+    """Satmap propre du projet, à la résolution native du monde (même choix que fond_topo.find_satmap)."""
+    from fond_topo import find_satmap
+    return find_satmap(satmap_dir)
 
 
 def read_topo_roads(path, lod=0) -> list:

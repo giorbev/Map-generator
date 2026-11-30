@@ -27,10 +27,14 @@ SEA_RGB = (95, 126, 132)          # mer de la carte du jeu (Reforger 1.9)
 DEFAULTS = {"gamma": 0.7, "contrast": 1.2, "saturation": 1.15, "white": 0.12}
 
 
-def find_satmap(generated_dir: Path):
-    """Satmap la plus récente du projet (satmap_v2_textured_*.png), hors fichiers temporaires."""
-    cands = [p for p in Path(generated_dir).glob("satmap_v2_textured_*.png") if "temp" not in p.stem]
-    return max(cands, key=lambda p: p.stat().st_mtime) if cands else None
+def find_satmap(satmap_dir: Path):
+    """Satmap propre du projet (outputs/satmap_propre) : la version sans relief (la topo a son propre ombrage),
+    sinon celle avec relief ; None s'il n'y en a pas."""
+    for nom in ("satmap_propre_plat.png", "satmap_propre_relief.png"):
+        p = Path(satmap_dir) / nom
+        if p.exists():
+            return p
+    return None
 
 
 def _resize(arr: np.ndarray, size: int, resample) -> np.ndarray:

@@ -65,9 +65,7 @@ Lancement en dev : `python app/main.py`. En dev, `main.py` (`_APP_DIR`, `_RUNTIM
 | `bterr_reader.py` | Altitudes du terrain Workbench (15c) : `read_bterr` (IFF `FORM … EDTR`, bloc `DATA` = n × n float32 en mètres, n = 129), `load_workbench_heights` (assemblage par coordonnées LRS2, bords partagés, retournement vertical, `None` au-delà de 1 % de tuiles manquantes) |
 | `project_reader.py` | **Seule** lecture des données d'un projet (voir §3) |
 | `catalog_config.py` | Chemins des textures : dossier modèle global (`TEXTURES_USER_DIR`) et textures du projet (`<projet>/textures/` : `get_catalog_path(projet)`, `get_emat_dir`, `get_middles_dir`, `ensure_project_textures` qui copie le modèle si le projet n'a pas de `textures/`) |
-| `generate_catalog.py` | Entrée du catalog d'un .emat (`parse_emat_file`, `resolve_inheritance`, `build_catalog_entry`), utilisée par `textures_sync` ; Scan .emat (`run_generate_catalog`, `catalog_generated.json`) retiré en 12d |
-| `textures_sync.py` | Textures d'un projet face au .terr et à l'addon (12c) : `sync_textures` (copie des .emat de l'addon, surcharges fusionnées avec le vanilla, middles importés, catalog écrit), `textures_status` (une ligne par matériau, lecture seule), `set_manual_middle` (choix manuel, `"manual": true`) |
-| `satmap_v2_textured_v2.py`, `satmap_verifiers.py`, `reforger_emat_parser.py` | Satmap |
+| ~~`satmap_v2_textured_v2.py`, `satmap_verifiers.py`, `reforger_emat_parser.py`, `generate_catalog.py`, `textures_sync.py`~~ | Satmap V2 et onglet Textures, retirés le 30/11/2026 (archive `_archives/code/2026-11-30_retrait_satmap_v2/` ; restent dans la release 8.4.0) |
 | `satmap_propre.py`, `workbench_net.py` | Satmap propre (masques officiels du Workbench, palette `data/satmap_propre/palette.json`) |
 | `lrs2_parser.py`, `layer_dds_reader.py`, `edds_decoder.py`, `terrain_terr_reader.py` | Lecture des formats Enfusion |
 | `tile_inspector.py` | Scan global de la page Inspection : `export_json` (11a : code mort archivé ; 11b : plus de ligne de commande, appel direct par `main.py` en dev comme en exe ; 11c : `qtre_scan.json` version 2, un enregistrement par bloc avec les pixels couverts par chaque slot) et `source_signature` (détection du cache périmé) |
@@ -149,7 +147,7 @@ Conséquences pour l'app :
 | **Budget du pipeline** | **budget du projet − 1** (un slot laissé libre au mappeur) : 5 → 4, 7 → 6 | `pipeline_v5.run_pipeline(block_budget=…)` (étape 5b) |
 | Préfixe des tuiles | détecté dans `.Data/` (vérification d'unicité) | `project_reader.get_tile_prefix()` |
 | Table ID → matériau | le **.terr** | `terrain_terr_reader`. Dans `main.py`, gardée en mémoire (`_session`) et lue via `_get_materials_table()`, qui la relit si le chemin du .terr ou sa date de modification a changé (16/10). `surfaces.json` n'est qu'un instantané, réécrit **seulement si son contenu change** (`terr_path`, `terr_size`, `count`, `materials` ; 8a) |
-| Catalog des textures (satmap, Inspect) | `<projet>/textures/catalog.json` (avec `emat/` et `texture_Middle/`), copié du dossier modèle `data/Textures_ArmaReforger/Textures/` à l'ouverture d'un projet qui n'en a pas (12b) ; dossier non suivi par Git. Depuis le 30/11, MGP ne livre plus de `.emat` ni de middles de BI : le modèle est créé vide, les projets d'un nouvel utilisateur n'ont que les textures de leur addon | `catalog_config` |
+| ~~Catalog des textures~~ | retiré le 30/11/2026 avec la satmap V2 : plus de `.emat` ni de middles dans MGP ; l'inspection des tuiles colore les surfaces avec la palette de la satmap propre | `satmap_propre` |
 | Dernier projet ouvert | `settings.json` à la racine (réglage machine, **non suivi par Git** depuis 8b), réécrit seulement si la valeur change | `main.py` |
 
 Clés de `project.json` après l'étape 8c : `version`, `created_at`, `updated_at`, `project`, `paths` (heightmap, satmap, exclusion_mask, gaea_flow, gaea_deposit, addon_reforger, catalog_json, data_dir, satmap_v2), `pipeline.reforger_block_limit`, `pipeline_v5`, `pipeline_calibration`, les 5 clés de grille, `workbench_info_raw`, `workbench_info_updated`. Les clés mortes ont été retirées des projets de référence (originaux dans `_archives/code/2026-10-29_etape8c/`) et du modèle de nouveau projet.
@@ -167,7 +165,7 @@ data/
 │   ├── outputs/                  (générés : satmap, aperçus, caches, logs — ignorés par Git)
 │   └── test/                     (références de non-régression — ignoré par Git)
 └── Textures_ArmaReforger/
-    ├── Textures/   dossier modèle copié dans <projet>/textures/ : catalog.json, emat/, texture_Middle/ créés vides (copies personnelles de l'utilisateur, ignorées par Git) ; biomes_presets.json (global, suivi)
+    ├── Textures/   (retiré du dépôt le 30/11/2026 ; les copies personnelles restent sur le disque, ignorées par Git)
     └── README.md       (structure, rôle des fichiers, ajout d'une texture, points connus — 8e)
 ```
 
@@ -309,7 +307,7 @@ bloc d'un pixel = (x // 128, y // 128)            dans une tuile de 512 px
 | Terrain | chemins et fichiers du projet, collage du texte Workbench (grille), budget 5/7, analyse de heightmap, carte hypsométrique | `project_reader`, `terrain_analysis`, `hypsometric_colormap` |
 | Tile Diagnostic | (1) carte globale : scan global, budget de textures et slots négligeables par bloc, recherche des blocs contenant toutes les textures choisies, export CSV ; (2) inspect tuile (Inspect / Weights / Validate, image affichée) ; (3) scan de zone (masque PNG) ; (4) validation des fichiers (santé du terrain, inventaire) — **lecture seule** | `tile_inspector`, `clean_weights`, `main.py` (`diagnostic_*`) |
 | Generation | presets de biomes, mapping masque → texture, paramètres du pipeline, aperçu des masques, export PNG | `pipeline_v5` |
-| Satmap | (1) **Textures** (premier onglet, 12d) : une ligne par matériau du .terr (origine, middle, état, tint, vignette teintée), Synchroniser, Choisir… / Automatique (middle manuel), dossiers .emat / middles, filtre « problèmes seulement » ; (2) **Satmap propre** (30/11) : export des masques par le Workbench (Net API), couleurs des surfaces peintes réglables par projet, génération des deux satmaps (sans et avec relief) ; (3) **Satmap V2.0** (temporaire, sera remplacée par la satmap propre) : génération avec les textures du projet, avertissement s'il manque des middles ou si des .emat de l'addon ont changé | `textures_sync`, `satmap_propre`, `workbench_net`, `satmap_v2_textured_v2` |
+| Satmap | (1) **Satmap propre** (onglet ouvert par défaut, 30/11) : export des masques par le Workbench (Net API), couleurs des surfaces peintes réglables par projet, génération des deux satmaps (sans et avec relief) ; puis Carte 2D, Topo, Eau. Les onglets **Textures** et **Satmap V2.0** ont été retirés le 30/11/2026 (ils restent dans la release 8.4.0) | `satmap_propre`, `workbench_net` |
 
 Inspection et Corrections faisaient en partie double emploi (deux scans globaux, deux méthodes d'inspect tuile) : fusionnées dans **Tile Diagnostic** à l'étape 11 (`web/diagnostic.html`). Un emplacement de la page de navigation est resté libre.
 
@@ -341,6 +339,9 @@ Inspection et Corrections faisaient en partie double emploi (deux scans globaux,
 ---
 
 ## 7. Satmap
+
+**Retirée le 30/11/2026** (code archivé dans `_archives/code/2026-11-30_retrait_satmap_v2/`, fonctionnelle dans la release 8.4.0) : elle reposait sur les middles et les `.emat` de BI et sur le décodage des `_layer`. Remplacée par la satmap propre (§7 bis) ; la topo prend `outputs/satmap_propre/satmap_propre_plat.png` (sinon la version relief). Ce qui suit est l'historique de la V2.
+
 
 - Le **.emat est la seule source** du catalog : héritage résolu ; middle = nom exact de `BCRMiddleMap` (.png ou .jpg, extension trouvée dans `texture_Middle/`) ; teinte = MiddleColor × Color (linéaire → sRGB) ; tiling = MiddleScaleUV, ou 100 par défaut.
 - Le `catalog.json` du **projet** est écrit par la synchronisation (onglet Textures, `textures_sync`) : plus de `catalog_generated.json` ni de bascule manuelle (12d). Un `.emat` de l'addon qui surcharge un vanilla est fusionné avec lui (confirmé dans Workbench le 02/11).
