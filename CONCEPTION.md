@@ -149,7 +149,7 @@ Conséquences pour l'app :
 | **Budget du pipeline** | **budget du projet − 1** (un slot laissé libre au mappeur) : 5 → 4, 7 → 6 | `pipeline_v5.run_pipeline(block_budget=…)` (étape 5b) |
 | Préfixe des tuiles | détecté dans `.Data/` (vérification d'unicité) | `project_reader.get_tile_prefix()` |
 | Table ID → matériau | le **.terr** | `terrain_terr_reader`. Dans `main.py`, gardée en mémoire (`_session`) et lue via `_get_materials_table()`, qui la relit si le chemin du .terr ou sa date de modification a changé (16/10). `surfaces.json` n'est qu'un instantané, réécrit **seulement si son contenu change** (`terr_path`, `terr_size`, `count`, `materials` ; 8a) |
-| Catalog des textures (satmap, Inspect) | `<projet>/textures/catalog.json` (avec `emat/` et `texture_Middle/`), copié du dossier modèle `data/Textures_ArmaReforger/Textures/` à l'ouverture d'un projet qui n'en a pas (12b) ; dossier non suivi par Git | `catalog_config` |
+| Catalog des textures (satmap, Inspect) | `<projet>/textures/catalog.json` (avec `emat/` et `texture_Middle/`), copié du dossier modèle `data/Textures_ArmaReforger/Textures/` à l'ouverture d'un projet qui n'en a pas (12b) ; dossier non suivi par Git. Depuis le 30/11, MGP ne livre plus de `.emat` ni de middles de BI : le modèle est créé vide, les projets d'un nouvel utilisateur n'ont que les textures de leur addon | `catalog_config` |
 | Dernier projet ouvert | `settings.json` à la racine (réglage machine, **non suivi par Git** depuis 8b), réécrit seulement si la valeur change | `main.py` |
 
 Clés de `project.json` après l'étape 8c : `version`, `created_at`, `updated_at`, `project`, `paths` (heightmap, satmap, exclusion_mask, gaea_flow, gaea_deposit, addon_reforger, catalog_json, data_dir, satmap_v2), `pipeline.reforger_block_limit`, `pipeline_v5`, `pipeline_calibration`, les 5 clés de grille, `workbench_info_raw`, `workbench_info_updated`. Les clés mortes ont été retirées des projets de référence (originaux dans `_archives/code/2026-10-29_etape8c/`) et du modèle de nouveau projet.
@@ -167,8 +167,7 @@ data/
 │   ├── outputs/                  (générés : satmap, aperçus, caches, logs — ignorés par Git)
 │   └── test/                     (références de non-régression — ignoré par Git)
 └── Textures_ArmaReforger/
-    ├── Textures/   dossier modèle (vanilla) copié dans <projet>/textures/ : catalog.json, emat/, texture_Middle/ ; biomes_presets.json (global)
-    ├── vanilla_base/   (base copiée au premier lancement, générée par tools/build_vanilla_base.py — voir README)
+    ├── Textures/   dossier modèle copié dans <projet>/textures/ : catalog.json, emat/, texture_Middle/ créés vides (copies personnelles de l'utilisateur, ignorées par Git) ; biomes_presets.json (global, suivi)
     └── README.md       (structure, rôle des fichiers, ajout d'une texture, points connus — 8e)
 ```
 
@@ -407,7 +406,7 @@ Aucun fichier du jeu n'est lu (conseil de BI rapporté par Ben : pas d'images ti
 - Lancer depuis PowerShell **sans** `| Tee-Object` (casse l'encodage). Les tests longs sont lancés par Jordi, pas par Claude Code.
 
 ### Release (procédure du 30/10)
-1. `tools/build_vanilla_base.py` (simulation, puis `--ecrire`) si `Textures/` a changé.
+1. Vérifier qu'aucun fichier de BI n'est livré (30/11) : `git ls-files | findstr /i ".emat _BCR"` ne renvoie rien, et le `.spec` n'embarque que `web`, `data/biomes_climat`, `data/satmap_propre`.
 2. Numéro de version : titre de la fenêtre (`app/main.py`), en-têtes des pages `web/`, `MapGenerator.iss` (`MyAppVersion`, `OutputBaseFilename`).
 3. `check_regression comparer --projet tous` (Workbench fermé). Contrôle du dev : `python app/main.py`.
 4. Exe : `.venv\Scripts\python.exe -m PyInstaller --noconfirm MapGeneratorPro.spec` (~90 s ; le `.spec` reste à la racine et pointe sur `app/main.py`, `pathex` = `app/`) ; lancement de contrôle avec un dossier utilisateur temporaire (`USERPROFILE` **et** `APPDATA` redirigés, sinon `location.json` serait écrit dans le vrai `%APPDATA%` ; ou `MGP_DATA_DIR` pour imposer le dossier des données) pour vérifier le premier lancement sans toucher à `Documents`.

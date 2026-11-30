@@ -49,7 +49,6 @@ else:
     _APP_DIR = Path(__file__).resolve().parent.parent
 
 _SETTINGS_FILE = _USER_DIR / "settings.json"
-_VANILLA_BASE_SRC = _APP_DIR / "data" / "Textures_ArmaReforger" / "vanilla_base"
 
 def _save_settings(key: str, value) -> None:
     """Sauvegarde une valeur dans settings.json (rien n'est écrit si la valeur est inchangée)."""
@@ -72,41 +71,21 @@ def _load_settings(key: str, default=None):
     return default
 
 def _init_first_launch() -> None:
-    """Copie vanilla_base vers USER_DIR au premier lancement si absent."""
-    import shutil
+    """Crée le dossier modèle des textures au premier lancement : vide, MGP ne livre aucun fichier de BI
+    (.emat, middles). L'utilisateur peut y déposer ses propres copies ; sinon la satmap propre s'en passe."""
     marker = _TEXTURES_USER_DIR / ".initialized"
     if marker.exists():
         return
-    if not _VANILLA_BASE_SRC.exists():
-        print(f"[INIT] vanilla_base introuvable : {_VANILLA_BASE_SRC}")
-        return
-    print(f"[INIT] Premier lancement — copie vanilla_base vers {_TEXTURES_USER_DIR}")
     try:
-        _TEXTURES_USER_DIR.mkdir(parents=True, exist_ok=True)
-        # Copier emat/
-        src_emat = _VANILLA_BASE_SRC / "emat"
-        dst_emat = _TEXTURES_USER_DIR / "emat"
-        if src_emat.exists():
-            shutil.copytree(str(src_emat), str(dst_emat), dirs_exist_ok=True)
-            print(f"[INIT] emat/ copié : {len(list(dst_emat.glob('*.emat')))} fichiers")
-        # Copier texture_Middle/
-        src_mid = _VANILLA_BASE_SRC / "texture_Middle"
-        dst_mid = _TEXTURES_USER_DIR / "texture_Middle"
-        if src_mid.exists():
-            shutil.copytree(str(src_mid), str(dst_mid), dirs_exist_ok=True)
-            print(f"[INIT] texture_Middle/ copié : {len(list(dst_mid.glob('*.*')))} fichiers")
-        # Copier catalog.json UNIQUEMENT s'il est absent
-        for fname in ("catalog.json",):
-            src_f = _VANILLA_BASE_SRC / fname
-            dst_f = _TEXTURES_USER_DIR / fname
-            if src_f.exists() and not dst_f.exists():
-                shutil.copy2(str(src_f), str(dst_f))
-                print(f"[INIT] {fname} copié")
-        # Marker
+        for sub in ("emat", "texture_Middle"):
+            (_TEXTURES_USER_DIR / sub).mkdir(parents=True, exist_ok=True)
+        catalog = _TEXTURES_USER_DIR / "catalog.json"
+        if not catalog.exists():
+            catalog.write_text("{}", encoding="utf-8")
         marker.write_text("ok", encoding="utf-8")
-        print("[INIT] Premier lancement terminé")
+        print(f"[INIT] Premier lancement : dossier modèle des textures créé (vide) dans {_TEXTURES_USER_DIR}")
     except Exception as e:
-        print(f"[INIT] Erreur copie vanilla_base : {e}")
+        print(f"[INIT] Erreur de création du dossier modèle des textures : {e}")
 
 WEB_DIR = _APP_DIR / "web"
 PROJECTS_DIR = _USER_DIR / "data" / "projects"
@@ -1470,7 +1449,7 @@ class Api:
             return ctx
         try:
             from textures_sync import textures_status
-            return textures_status(ctx["textures_dir"], ctx["addon_dir"], ctx["terr_file"], _VANILLA_BASE_SRC)
+            return textures_status(ctx["textures_dir"], ctx["addon_dir"], ctx["terr_file"], _TEXTURES_USER_DIR)
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
@@ -1482,7 +1461,7 @@ class Api:
         try:
             from textures_sync import sync_textures
             self._log("[TEXTURES] Synchronisation avec le .terr et l'addon...")
-            r = sync_textures(ctx["textures_dir"], ctx["addon_dir"], ctx["terr_file"], _VANILLA_BASE_SRC)
+            r = sync_textures(ctx["textures_dir"], ctx["addon_dir"], ctx["terr_file"], _TEXTURES_USER_DIR)
             if not r["ok"]:
                 self._log(f"[TEXTURES] Erreur : {r['error']}")
                 return r

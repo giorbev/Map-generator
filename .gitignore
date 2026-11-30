@@ -66,3 +66,10 @@ data/projects/*/inputs/satmap_fond_512.png
 data/Textures_ArmaReforger/Textures/catalog_generated.json
 _archive_code/
 _archives/
+
+# Textures de BI (.emat, middles) : jamais dans le dépôt ni dans l'exe (30/11/2026) ; copies personnelles seulement
+data/Textures_ArmaReforger/Textures/emat/
+data/Textures_ArmaReforger/Textures/texture_Middle/
+data/Textures_ArmaReforger/Textures/catalog.json
+data/Textures_ArmaReforger/Textures/*.zip
+data/Textures_ArmaReforger/vanilla_base/

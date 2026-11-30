@@ -26,7 +26,8 @@ else:
     # Mode DEV : racine du dépôt (parent de app/)
     USER_DIR = Path(__file__).resolve().parent.parent
 
-# Dossier modèle (vanilla), copié dans chaque projet
+# Dossier modèle, copié dans chaque projet : vide à l'installation (MGP ne livre aucun fichier de BI) ;
+# l'utilisateur peut y mettre ses propres copies de .emat et de middles
 TEXTURES_USER_DIR = USER_DIR / "data" / "Textures_ArmaReforger" / "Textures"
 
 # Contenu du dossier de textures d'un projet
@@ -70,8 +71,6 @@ def ensure_project_textures(project_dir) -> dict:
     dst = get_project_textures_dir(project_dir)
     if dst.exists():
         return {"ok": True, "copied": False, "textures_dir": str(dst)}
-    if not (TEXTURES_USER_DIR / CATALOG_NAME).exists():
-        return {"ok": False, "error": f"Dossier de textures modèle incomplet : {TEXTURES_USER_DIR}"}
 
     # Copie dans un dossier temporaire puis renommage : pas de textures/ à moitié copié
     tmp = dst.with_name(PROJECT_TEXTURES_SUBDIR + ".tmp")
@@ -85,7 +84,11 @@ def ensure_project_textures(project_dir) -> dict:
                 shutil.copytree(src, tmp / sub)
             else:
                 (tmp / sub).mkdir()
-        shutil.copy2(TEXTURES_USER_DIR / CATALOG_NAME, tmp / CATALOG_NAME)
+        # modèle sans catalog (MGP ne livre aucun fichier de BI) : catalog vide
+        if (TEXTURES_USER_DIR / CATALOG_NAME).exists():
+            shutil.copy2(TEXTURES_USER_DIR / CATALOG_NAME, tmp / CATALOG_NAME)
+        else:
+            (tmp / CATALOG_NAME).write_text("{}", encoding="utf-8")
         tmp.rename(dst)
     except Exception as e:
         shutil.rmtree(tmp, ignore_errors=True)

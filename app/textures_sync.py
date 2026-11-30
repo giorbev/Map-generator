@@ -197,13 +197,11 @@ def _differs(old: Optional[dict], new: dict) -> bool:
 
 
 def _origin(emat_name: str, terr_path: str, addon_path: Path, vanilla_dir: Path) -> str:
-    """custom (addon seul), override (addon + même nom en vanilla), vanilla, system (moteur), absent."""
-    in_vanilla = (vanilla_dir / EMAT_SUBDIR / emat_name).exists()
+    """custom (addon seul), override (addon + même nom dans le dossier modèle de l'utilisateur), system (moteur),
+    vanilla (hors de l'addon : jeu de base ou mod dépendant ; MGP n'en livre pas de copie)."""
     if addon_path.exists():
-        return "override" if in_vanilla else "custom"
-    if in_vanilla:
-        return "vanilla"
-    return "system" if terr_path.lower().startswith(SYSTEM_PREFIX) else "absent"
+        return "override" if (vanilla_dir / EMAT_SUBDIR / emat_name).exists() else "custom"
+    return "system" if terr_path.lower().startswith(SYSTEM_PREFIX) else "vanilla"
 
 
 # ── Synchronisation ────────────────────────────────────────────────────────
@@ -236,7 +234,8 @@ def _copy_emat_chain(addon_dir: Path, ref: str, emat_dir: Path, vanilla_dir: Pat
 def sync_textures(textures_dir: Path, addon_dir: Path, terr_path: Path, vanilla_dir: Path) -> dict:
     """
     Synchronise les textures du projet avec le .terr et l'addon (voir l'en-tête du module).
-    vanilla_dir : textures vanilla de référence (vanilla_base), base des .emat surchargés.
+    vanilla_dir : dossier modèle de l'utilisateur (ses propres copies de .emat vanilla, vide par défaut) : base
+                  des .emat surchargés quand une copie y est ; sinon le .emat de l'addon est pris tel quel.
 
     Returns:
         {"ok": True, "emat_added": [...], "emat_updated": [...], "middles_added": [{"middle", "source"}],

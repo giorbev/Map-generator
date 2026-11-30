@@ -19,9 +19,6 @@ a = Analysis(
     datas=[
         # Interface (HTML/JS)
         ('web', 'web'),
-        # Base vanilla copiée dans Documents/MapGeneratorPro au premier lancement
-        # (régénérée par tools/build_vanilla_base.py)
-        ('data/Textures_ArmaReforger/vanilla_base', 'data/Textures_ArmaReforger/vanilla_base'),
         # Règles des biomes climatiques (biomes_climat.py)
         ('data/biomes_climat', 'data/biomes_climat'),
         # Palette de la satmap propre (satmap_propre.py ; méthode et palette d'origine : Ben, Reforger Mapper, MIT)
