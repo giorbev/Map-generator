@@ -1989,6 +1989,8 @@ class Api:
                 p.unlink()
             self._log(f"[SATMAP PROPRE] Export des masques par le Workbench (port {port}, terrain {terrain}) vers {dossier}")
             ok = workbench_net.exporter_masques(int(port), int(terrain), str(dossier), 3600)
+            # liste des surfaces du terrain (numéros des tuiles, textures proposées par l'onglet Génération)
+            self._ecrire_surfaces_workbench(c["proj"], int(port), int(terrain))
             # masques vides (surfaces de la liste du terrain jamais peintes) effacés : ce dossier ne sert qu'à la
             # satmap (pour réimporter des masques dans le terrain, il faudrait au contraire garder les vides)
             from PIL import Image
@@ -2550,8 +2552,46 @@ class Api:
 
         return changes
 
+    @staticmethod
+    def _surfaces_workbench(proj: Path):
+        """Table numéro -> nom des surfaces de surfaces.json quand il a été écrit d'après le Workbench
+        (GetSurfaceMaterials, à l'export des masques), sinon None."""
+        f = Path(proj) / "surfaces.json"
+        if not f.exists():
+            return None
+        try:
+            s = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+        if s.get("source") != "workbench":
+            return None
+        return {int(i): n for n, i in s.get("materials", {}).items()}
+
+    def _ecrire_surfaces_workbench(self, proj: Path, port: int, terrain: int) -> int:
+        """Écrit surfaces.json d'après la liste des surfaces du terrain ouvert dans le Workbench (GetSurfaceMaterials :
+        même liste et même ordre que le .terr, vérifié sur ZBK le 01/12/2026) ; renvoie le nombre de surfaces."""
+        import workbench_net
+        from datetime import datetime
+        emats = workbench_net.appeler(int(port), "GetSurfaceMaterials", {"terrainIndex": int(terrain)}, 60)["materials"]
+        noms = [Path(e.split("}", 1)[-1]).stem for e in emats]
+        f = Path(proj) / "surfaces.json"
+        ancien = self._surfaces_workbench(proj) or _session.get("materials_id_to_name") or {}
+        changes = self._compare_materials_snapshot(ancien, dict(enumerate(noms))) if ancien else []
+        if changes:
+            self._log(f"[MATERIAUX] Liste des surfaces modifiée dans le Workbench : {len(changes)} numéros changés")
+        f.write_text(json.dumps({"source": "workbench", "terrain": int(terrain),
+                                 "generated": datetime.now().isoformat(timespec="seconds"), "count": len(noms),
+                                 "materials": {n: i for i, n in enumerate(noms)}, "emat": emats},
+                                indent=2, ensure_ascii=False), encoding="utf-8")
+        _session["materials_id_to_name"] = dict(enumerate(noms))
+        _session["materials_terr_path"] = str(f)
+        _session["materials_terr_mtime"] = f.stat().st_mtime
+        self._log(f"[MATERIAUX] {len(noms)} surfaces lues dans le Workbench (surfaces.json)")
+        return len(noms)
+
     def _load_materials_from_terr(self):
-        """Charge table matériaux depuis .terr du projet courant. WARNING si erreur, table vide."""
+        """Charge la table des matériaux : surfaces.json écrit d'après le Workbench s'il existe (voie officielle),
+        sinon le .terr du projet. WARNING si erreur, table vide."""
         from terrain_terr_reader import read_mats_from_terr
         import json
         from datetime import datetime
@@ -2566,6 +2606,14 @@ class Api:
             return
 
         proj = Path(proj_path)
+        wb = self._surfaces_workbench(proj)
+        if wb:
+            f = proj / "surfaces.json"
+            _session["materials_id_to_name"] = wb
+            _session["materials_terr_path"] = str(f)
+            _session["materials_terr_mtime"] = f.stat().st_mtime
+            self._log(f"[MATERIAUX] Chargés depuis surfaces.json (liste du Workbench, {len(wb)} matériaux)")
+            return
 
         # Résoudre chemins via project_reader
         terrain_result = project_reader.get_terrain_dirs(proj)
@@ -2654,16 +2702,20 @@ class Api:
 
         proj = Path(proj_path)
 
-        # Obtenir chemin .terr de la même façon que _load_materials_from_terr()
-        terrain_result = project_reader.get_terrain_dirs(proj)
-        if not terrain_result.get("ok"):
-            return {}
+        if self._surfaces_workbench(proj) is not None:
+            # liste du Workbench : relue seulement si surfaces.json a changé
+            terr_path = proj / "surfaces.json"
+        else:
+            # Obtenir chemin .terr de la même façon que _load_materials_from_terr()
+            terrain_result = project_reader.get_terrain_dirs(proj)
+            if not terrain_result.get("ok"):
+                return {}
 
-        terr_file = terrain_result.get("terr_file")
-        if not terr_file:
-            return {}
+            terr_file = terrain_result.get("terr_file")
+            if not terr_file:
+                return {}
 
-        terr_path = Path(terr_file)
+            terr_path = Path(terr_file)
         terr_path_str = str(terr_path)
 
         # Vérifier validité du cache
