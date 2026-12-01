@@ -8,7 +8,7 @@ Même lecture des repères que layer_vegetation.parse_layer (coords + lacet des 
              (RoadGeneratorEntity ou SCR_RoadGeneratorEntity) dont le prefab est sous WEGenerators/Roads/ ;
              revêtement d'après le dossier du prefab : Asphalt → asphalte, Concrete et Cobblestone → béton,
              le reste (Dirt, Trail, Gravel, Forest, Coal…) → terre. Les décals (piste, parterres…) sont ignorés.
-  bâtiments  position des prefabs Prefabs/Structures : Houses, Cultural, Commercial, Civilian, Ruins → maison ;
+  bâtiments  position des prefabs Prefabs/Structures : Houses, Cultural (et Culture), Commercial, Civilian, Ruins → maison ;
              Industrial (sauf conteneurs et tuyauterie), Military, Agriculture → industriel ; le reste ignoré.
 
 Sert au fond TOPO « satellite réaliste » : type_batiment classe chaque bâtiment exporté par le Workbench d'après son
@@ -31,7 +31,7 @@ _COORDS = re.compile(r'^\s*coords\s+(\S+)\s+(\S+)\s+(\S+)')
 _ANGLES = re.compile(r'^\s*angles\s+(\S+)\s+(\S+)\s+(\S+)')
 _POS = re.compile(r'^\s*Position\s+(\S+)\s+(\S+)\s+(\S+)')
 
-_MAISONS = ("houses/", "cultural/", "commercial/", "civilian/", "ruins/")
+_MAISONS = ("houses/", "cultural/", "culture/", "commercial/", "civilian/", "ruins/")   # culture/ : châteaux de mods
 _INDUSTRIELS = ("industrial/", "military/", "agriculture/")
 _IGNORES = ("industrial/containers", "industrial/piping")
 

@@ -485,7 +485,9 @@ function generateTopo() {
       if (res.arbres !== undefined) {
         document.getElementById('tp-trees').textContent = res.arbres.toLocaleString();
         document.getElementById('tp-port-real').textContent = (res.port || 0).toLocaleString();
-        document.getElementById('tp-roofs').textContent = res.maisons + ' / ' + res.industriels;
+        var cats = res.categories || {};
+        document.getElementById('tp-roofs').textContent = Object.keys(cats).reduce(function(a, k) { return a + cats[k]; }, 0);
+        document.getElementById('tp-roofs').title = Object.keys(cats).map(function(k) { return k + ' ' + cats[k]; }).join(', ');
         document.getElementById('tp-roads').textContent = res.routes.join(' / ');
       }
       if (res.img_b64) {

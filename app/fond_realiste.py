@@ -16,7 +16,8 @@ Vue satellite dessinée par-dessus la satmap du projet (prototype validé par Jo
   arbres     un arbre par arbre des .layer : ombre portée au sud-est puis couronne éclairée au nord-ouest
              (conifère, feuillu, buisson = petit arbre), taille et teinte légèrement variées
   toits      rectangles des bâtiments exportés par le Workbench (carte_workbench.py, sans murs ni ponts) : maisons en
-             rouge, bâtiments industriels en gris (catégorie du prefab du bâtiment, layer_objets.type_batiment,
+             une couleur par catégorie (TOITS : habitat en tuiles rouges, commercial, industriel, agricole, culturel,
+             transport, services, militaire, communications, électrique ; catégorie du prefab, carte_workbench.classer,
              à défaut plus de 300 m² = industriel), deux pans clair / sombre, faîtage, ombre portée
              (hauteur fixe de 6 m)
 
@@ -31,8 +32,19 @@ import cv2
 import numpy as np
 from PIL import Image
 
-ROUGES = ((158, 66, 50), (140, 58, 45), (170, 82, 60), (128, 60, 48))
-GRIS = ((120, 120, 122), (100, 102, 105), (140, 140, 138), (88, 90, 94))
+# couleurs des toits par catégorie (carte_workbench.CATEGORIES), 4 tons tirés au hasard par bâtiment
+TOITS = {
+    "habitat": ((158, 66, 50), (140, 58, 45), (170, 82, 60), (128, 60, 48)),            # tuiles rouges
+    "commercial": ((186, 182, 172), (170, 168, 160), (198, 192, 180), (160, 158, 152)),  # toits plats clairs
+    "industriel": ((120, 120, 122), (100, 102, 105), (140, 140, 138), (88, 90, 94)),     # tôle grise
+    "agricole": ((128, 112, 92), (140, 124, 100), (112, 100, 84), (150, 136, 112)),      # tôle et bois patinés
+    "culturel": ((190, 168, 128), (176, 156, 120), (204, 184, 146), (166, 146, 112)),    # pierre ocre
+    "transport": ((110, 122, 138), (124, 134, 148), (98, 110, 126), (136, 144, 156)),    # gris bleuté
+    "services": ((92, 128, 128), (104, 140, 138), (84, 118, 120), (116, 150, 146)),      # bleu-vert
+    "militaire": ((98, 108, 72), (110, 120, 80), (88, 98, 66), (120, 128, 90)),          # olive
+    "communications": ((90, 86, 100), (102, 96, 112), (80, 78, 92), (112, 106, 120)),    # gris violacé
+    "electrique": ((176, 160, 70), (190, 172, 80), (164, 148, 64), (200, 182, 96)),      # jaune
+}
 ROUTES = ((55, 56, 60), (168, 165, 158), (150, 128, 98))          # asphalte, béton, terre
 ARBRES = ((38, 58, 34), (58, 82, 40), (70, 88, 46))                # conifère, feuillu, buisson
 QUAIS = {"bois": (146, 116, 80), "digue": (136, 130, 118), "dalle": (182, 180, 173), "mur": (182, 180, 173),
@@ -54,13 +66,13 @@ def find_satmap_fine(satmap_dir):
 
 
 def _categories(buildings, categories):
-    """True (industriel) / False (maison) pour chaque emprise : catégorie du prefab du bâtiment lui-même
-    (carte_workbench.lire_carte), sinon la taille (plus de 300 m² = industriel)."""
+    """Catégorie de chaque emprise : celle du prefab du bâtiment (carte_workbench.lire_carte), sinon la taille
+    (plus de 300 m² = industriel, sinon habitat) ; renvoie (catégories, nombre classé par la taille)."""
     aire = np.array([0.5 * abs(np.dot(p[:, 0], np.roll(p[:, 1], 1)) - np.dot(p[:, 1], np.roll(p[:, 0], 1)))
                      for p in buildings])
     cats = list(categories) if categories is not None else [None] * len(buildings)
-    indus = np.array([c == 1 if c is not None else a > 300 for c, a in zip(cats, aire)], bool)
-    return indus, sum(c is None for c in cats)
+    out = [c if c in TOITS else ("industriel" if a > 300 else "habitat") for c, a in zip(cats, aire)]
+    return out, sum(c not in TOITS for c in cats)
 
 
 def generate_fond_realiste(satmap_path, heights, output_path, terrain_size_m, size=8192, trees=None,
@@ -70,9 +82,9 @@ def generate_fond_realiste(satmap_path, heights, output_path, terrain_size_m, si
 
     trees : {"x", "z", "kind"} de layer_vegetation.load_vegetation ou None ; buildings : rectangles de
     carte_workbench.lire_carte ou None ; roads : routes de carte_workbench.lire_carte ou None ; revetements : leur
-    revêtement (0 asphalte, 1 béton, 2 terre) ; categories : catégorie de chaque bâtiment (0 maison, 1 industriel, None =
-    d'après la taille) ; water : water_layers.load_water()["bodies"] ou None ; port : layer_port.load_port ou None.
-    Renvoie {"ok", "path", "size", "arbres", "maisons", "industriels", "routes" [asphalte, béton, terre], "port",
+    revêtement (0 asphalte, 1 béton, 2 terre) ; categories : catégorie de chaque bâtiment (clé de TOITS, None = d'après
+    la taille) ; water : water_layers.load_water()["bodies"] ou None ; port : layer_port.load_port ou None.
+    Renvoie {"ok", "path", "size", "arbres", "categories" {catégorie: nombre}, "routes" [asphalte, béton, terre], "port",
     "sea_pct", "water_ha", "seconds"}.
     """
     from fond_topo import colorer_eau
@@ -120,13 +132,14 @@ def generate_fond_realiste(satmap_path, heights, output_path, terrain_size_m, si
 
     # Bâtiments : polygones en pixels de sortie, catégorie, couleur tirée une fois
     buildings = [np.asarray(p, np.float64) for p in (buildings or []) if len(p) >= 3]
-    indus, sans = _categories(buildings, categories) if buildings else (np.zeros(0, bool), 0)
+    cats, sans = _categories(buildings, categories) if buildings else ([], 0)
+    compte = {c: cats.count(c) for c in TOITS if c in cats}
     bp = [p / px for p in buildings]
     bbox = np.array([(p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max()) for p in bp]).reshape(-1, 4)
-    bcoul = np.array([(GRIS if i else ROUGES)[rng.integers(4)] for i in indus], np.float32).reshape(-1, 3)
+    bcoul = np.array([TOITS[c][rng.integers(4)] for c in cats], np.float32).reshape(-1, 3)
     bcoul *= rng.uniform(0.9, 1.08, (len(bp), 1))
     log(f"[TOPO] {len(rq)} routes (asphalte {nb_routes[0]}, béton {nb_routes[1]}, terre {nb_routes[2]}), "
-        f"{len(bp)} bâtiments ({int((~indus).sum())} maisons, {int(indus.sum())} industriels, "
+        f"{len(bp)} bâtiments ({', '.join(f'{c} {n}' for c, n in compte.items())}, "
         f"{sans} classés par la taille)")
 
     # Arbres : position en pixels de sortie, rayon et teinte tirés une fois, ordre de dessin global
@@ -230,8 +243,7 @@ def generate_fond_realiste(satmap_path, heights, output_path, terrain_size_m, si
     dst.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(out).save(dst)
     secs = round(time.time() - t0, 1)
-    res = {"ok": True, "path": str(dst), "size": n, "arbres": int(len(tc)), "maisons": int((~indus).sum()),
-           "industriels": int(indus.sum()), "routes": nb_routes, "port": len(qp), "sea_pct": sea_pct, "water_ha": water_ha,
+    res = {"ok": True, "path": str(dst), "size": n, "arbres": int(len(tc)), "categories": compte, "routes": nb_routes, "port": len(qp), "sea_pct": sea_pct, "water_ha": water_ha,
            "seconds": secs}
     log(f"[TOPO] Fond satellite réaliste écrit : {dst.name} ({n} px, {secs} s)")
     return res

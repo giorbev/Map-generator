@@ -9,8 +9,9 @@ Export : API réseau du Workbench, fonction MG_ExportCarte (script MG_ExportCart
 Les noms de prefabs peuvent contenir des espaces : les nombres sont lus depuis la fin de la ligne.
 
 Lecture (lire_carte) : mêmes structures que le .topo pour fond_realiste, en coordonnées fichier (x, taille - z) :
-  - bâtiments : rectangles des entités Building / SCR_DestructibleBuildingEntity, hors murs, quais, ponts
-    (routiers et ferroviaires), piliers, cimetières et accessoires (validé le 01/12/2026 : 96 % des bâtiments d'un .topo de 7500 bâtiments à plus de 80 %, voir CONCEPTION §7 ter) ;
+  - bâtiments : rectangles des entités Building / SCR_DestructibleBuildingEntity (validé le 01/12/2026 : 96 % des
+    bâtiments d'un .topo de 7500 bâtiments à plus de 80 %, voir CONCEPTION §7 ter), avec leur catégorie (classer) ;
+    murs, quais, ponts, piliers et accessoires ne sont pas dessinés (pas de toit sur la carte) ;
   - routes : chaussée découpée en quadrilatères le long de la courbe, avec son revêtement (0 asphalte, 1 béton,
     2 terre) tiré de la famille du générateur ; marquages « Runway » de moins de 5 m ignorés (bandes, stops,
     parkings), pistes « Runway » plus larges gardées en asphalte ; FlowerBed, PlowedField, Beach… ignorés.
@@ -22,9 +23,28 @@ import numpy as np
 
 FICHIER = Path("outputs") / "carte_workbench" / "carte.txt"
 CLASSES_BATIMENT = ("SCR_DestructibleBuildingEntity", "Building")
-# parties du nom de prefab exclues des bâtiments (murs, quais, ponts routiers et ferroviaires, piliers, cimetières,
-# accessoires), classées « bâtiment » par le jeu mais sans toit sur la carte
-DOSSIERS_EXCLUS = ("/Walls/", "/Naval/", "/Bridges/", "Bridge", "Pillar", "/Cemeteries/", "/Props/")
+# Catégories des bâtiments (ordre d'affichage). Classement d'après le chemin du prefab, nomenclature de BI
+# (Prefabs/Structures/<famille>/...) puis dossiers équivalents des mods ; première règle qui correspond (parties du
+# chemin en minuscules). « exclu » : classé bâtiment par le jeu mais sans toit sur la carte (murs, quais, ponts,
+# piliers, accessoires). Sans règle : d'après la taille (plus de 300 m² = industriel, sinon habitat).
+CATEGORIES = ("habitat", "commercial", "industriel", "agricole", "culturel", "transport", "services", "militaire",
+              "communications", "electrique")
+REGLES = (
+    ("exclu", ("/walls/", "/naval/", "/props/", "bridge", "pillar")),
+    ("commercial", ("hotel",)),                       # hôtels rangés sous Services/ par certains mods
+    ("services", ("/services/", "/prison/", "school", "police", "firestation", "hospital", "government",
+                  "townhall", "/waterworks/")),
+    ("militaire", ("/military/", "/bunkers/", "guardtower")),
+    ("transport", ("/airport", "/rails/", "/bus/", "busshed", "railwaystation", "/tunnel")),
+    ("communications", ("radiostation", "/towers/", "communcation", "communication", "/landlines/", "antenna",
+                        "phonebooth")),
+    ("electrique", ("/power", "transformer", "/dam/")),     # /power : Power, Power Plant ; barrages hydroélectriques
+    ("culturel", ("/cultural/", "/culture/", "/ruins/")),
+    ("agricole", ("/agriculture/", "/forest/")),
+    ("industriel", ("/industrial/",)),
+    ("commercial", ("/commercial/", "/commerical/", "/hotel", "/office", "/recreation/")),
+    ("habitat", ("/houses/", "/city/", "/addons/")),
+)
 # famille du générateur (dossier du prefab) -> revêtement de fond_realiste (0 asphalte, 1 béton, 2 terre)
 REVETEMENT = {"Asphalt": 0, "Concrete": 1, "ConcretePanels": 1, "Cobblestone": 1, "Dirt": 2}
 PISTE_MIN_M = 5.0
@@ -44,6 +64,15 @@ def exporter(port: int, fichier: Path, delai_s: float) -> dict:
     return workbench_net.appeler(int(port), "MG_ExportCarte", {"file": str(fichier)}, delai_s)
 
 
+def classer(prefab: str):
+    """Catégorie d'un bâtiment d'après son prefab (CATEGORIES ou « exclu »), None si aucune règle ne s'applique."""
+    p = prefab.replace("\\", "/").lower()
+    for cat, parts in REGLES:
+        if any(x in p for x in parts):
+            return cat
+    return None
+
+
 def _famille(prefab: str) -> str:
     parts = prefab.replace("\\", "/").split("/")
     return parts[-2] if len(parts) >= 2 else ""
@@ -61,10 +90,9 @@ def _quads(courbe: np.ndarray, largeur: float) -> np.ndarray:
 
 
 def lire_carte(fichier: Path, taille_m: float) -> dict:
-    """{"batiments": [(4, 2)], "categories": [0 maison | 1 industriel | None] (layer_objets.type_batiment du prefab
-    de chaque bâtiment), "routes": [(classe, quads (k, 4, 2))], "revetements": [0|1|2],
-    "ignorees": {famille: nombre}} en coordonnées fichier (x, taille_m - z), comme le .topo."""
-    from layer_objets import type_batiment
+    """{"batiments": [(4, 2)], "categories": [catégorie de CATEGORIES ou None] (classer), "routes": [(classe,
+    quads (k, 4, 2))], "revetements": [0|1|2], "ignorees": {famille: nombre}} en coordonnées fichier
+    (x, taille_m - z), comme le .topo."""
     W = float(taille_m)
     batiments, categories, routes, revs, ignorees = [], [], [], [], {}
     for ligne in Path(fichier).read_text(encoding="utf-8").splitlines():
@@ -73,12 +101,13 @@ def lire_carte(fichier: Path, taille_m: float) -> dict:
             if p[1] not in CLASSES_BATIMENT:
                 continue
             prefab = " ".join(p[2:-11])
-            if any(x in prefab for x in DOSSIERS_EXCLUS):
+            cat = classer(prefab)
+            if cat == "exclu":
                 continue
             r = np.array(p[-8:], float).reshape(4, 2)
             r[:, 1] = W - r[:, 1]
             batiments.append(r)
-            categories.append(type_batiment(prefab))
+            categories.append(cat)
         elif ligne.startswith("R "):
             p = ligne.split()
             k = next((i for i, t in enumerate(p) if t.endswith(".et")), None)
