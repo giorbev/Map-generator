@@ -355,15 +355,37 @@ Inspection et Corrections faisaient en partie double emploi (deux scans globaux,
 La topo réaliste lisait le `.topo` (format binaire de BI). Voie officielle : le script `workbench/MG_ExportCarteApi.c`
 (fonction `MG_ExportCarte` de l'API réseau, à mettre dans l'addon Workbench « Mapgenerator » de Reforger Mapper
 chargé avec le monde) écrit `<projet>/outputs/carte_workbench/carte.txt` ; `app/carte_workbench.py` le lit
-(bâtiments = entités Building / SCR_DestructibleBuildingEntity hors murs, quais, ponts, piliers, cimetières et
-accessoires ; routes = courbe `GenerateTesselatedShape` + `GetRoadWidth`, revêtement d'après la famille du
+(bâtiments = entités Building / SCR_DestructibleBuildingEntity, classées par catégorie, voir ci-dessous ; routes = courbe `GenerateTesselatedShape` + `GetRoadWidth`, revêtement d'après la famille du
 générateur : Asphalt → asphalte, Concrete / ConcretePanels / Cobblestone → béton, Dirt → terre ; « Runway » de moins
 de 5 m = marquages ignorés, plus large = piste en asphalte ; autres familles ignorées). Bouton : onglet Topo, style
-réaliste, « Exporter du Workbench ». Sans export, la topo réaliste reprend le `.topo`.
+réaliste, « Exporter du Workbench ». Sans export, pas de topo réaliste (le décodeur du `.topo` est retiré, §7 quater).
 Validé sur Zimnitrita (7500 bâtiments du `.topo` : médiane 87 % de recouvrement, 96 % au-dessus de 80 % ; routes :
 94 % du `.topo` couvertes, 95 % à moins de 1 m) et sur ZBK ; rendu de la topo réaliste comparé dans
-`data/projects/Zimnitrita/etude_tuiles/topo_export/`. Le décodeur du `.topo` reste tant que l'export n'est pas
-utilisé partout.
+`data/projects/Zimnitrita/etude_tuiles/topo_export/`.
+
+**Nomenclature des bâtiments (référence, choisie le 01/12/2026).** Chaque bâtiment est classé d'après le chemin de
+son prefab (`carte_workbench.REGLES`, en minuscules, première règle qui correspond) : nomenclature de BI
+`Prefabs/Structures/<famille>/…`, puis dossiers équivalents des mods. Une couleur de toit par catégorie
+(`fond_realiste.TOITS`). À réutiliser pour tout classement d'assets.
+
+| Catégorie | Toit | Familles de BI | Équivalents des mods, mots du chemin |
+|---|---|---|---|
+| exclu (pas de toit) | — | Walls, Infrastructure/Naval, Props | `bridge`, `pillar` (ponts de château compris) |
+| habitat | tuiles rouges | Houses (sauf Houses/Military) | City, Addons |
+| commercial | toits plats clairs | Commercial, Recreation | Commerical (sic), Hotel(s), Office |
+| industriel | tôle grise | Industrial (conteneurs compris) | — |
+| agricole | tôle et bois patinés | Agriculture | Forest/DeerStands (miradors de chasse) |
+| culturel | pierre ocre | Cultural (cimetières compris), Ruins | Culture (châteaux) |
+| transport | gris bleuté | Infrastructure/Bus, Infrastructure/Tunnel | Airport, Rails, gares, `busshed` ; les ponts sont du transport mais restent dessinés comme des routes |
+| services publics | bleu-vert | Infrastructure/Waterworks | Services, Prison, `police`, `school`, `firestation`, `hospital`, `government`, `townhall` |
+| militaire | olive | Military, Houses/Military | Bunkers, `guardtower` |
+| communications | gris violacé | Infrastructure/Towers, Infrastructure/Landlines | RadioStation, Communcation Towers (sic), `antenna`, `phonebooth` |
+| électrique | jaune | Infrastructure/Power | Power Plant, `transformer`, barrages (`/dam/`, choix discutable) |
+
+Ordre des règles : exclu → hôtels (commercial) → services → militaire → transport → communications → électrique →
+culturel → agricole → industriel → commercial → habitat. Sans règle : plus de 300 m² = industriel, sinon habitat.
+Zimnitrita et ZBK : 13 961 objets exclus, 3790 habitat, 2299 culturel, 2008 industriel, 1373 agricole, 676 militaire,
+523 commercial, 364 électrique, 182 transport, 166 services, 100 communications, aucun d'après la taille.
 
 ### 7 bis. Satmap propre (30/11/2026) — remplacera la V2
 
