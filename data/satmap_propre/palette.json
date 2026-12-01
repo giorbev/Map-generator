@@ -1,7 +1,7 @@
 {
  "format": "mgp-satmap-propre-palette",
  "version": 1,
- "credits": "Méthode (couleur unie + bruit procédural + ombrage du relief) et palette d'origine : Ben (benjibossk), Reforger Mapper, licence MIT (library/satmap-clean-palette.json, 27/11/2026). Corrections MGP du 30/11/2026 : roches x0,60, ZI_Rock_01, MountainGrass_03.",
+ "credits": "Méthode (couleur unie + bruit procédural + ombrage du relief) et palette d'origine : Ben (benjibossk), Reforger Mapper, licence MIT (library/satmap-clean-palette.json, 27/11/2026). Corrections MGP du 30/11/2026 : roches x0,60, ZI_Rock_01, MountainGrass_03 ; du 01/12/2026 : Grass_03 moins jaune ; cohérence des matériaux qui partagent une texture middle (teintes lues par la sonde des .emat).",
  "_doc": "Une couleur sRGB par surface (nom du .emat sans extension, casse ignorée) ; grain = force du détail (0..1+), scale = taille du plus petit détail en mètres. families = couleur de repli d'une surface inconnue, d'après son nom. biomes = remplacements par biome. Aucun fichier du jeu n'est lu.",
  "surfaces": {
   "SeaBed_01": {
@@ -46,13 +46,13 @@
   },
   "Grass_03": {
    "rgb": [
-    120,
-    107,
-    63
+    96,
+    102,
+    62
    ],
    "grain": 0.8,
    "scale": 3,
-   "src": "reforger.recoil.org arland satmap, dry meadow patch (centre shot 220,400 150x100)"
+   "src": "MGP 01/12/2026 : vert-jaune, 2e essai en jeu sur Zimnitrita (120,107,63 d'Arland puis 104,104,60, encore trop jaunes)"
   },
   "Grass_03_coastal": {
    "rgb": [
@@ -146,13 +146,13 @@
   },
   "Dirt_02": {
    "rgb": [
-    133,
-    119,
-    88
+    152,
+    130,
+    100
    ],
    "grain": 0.7,
    "scale": 2,
-   "src": "hand: mean of Dirt_01 and Dirt_03"
+   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Dirt_01 x MiddleColor Dirt_02 / Dirt_01 (0,175 0,123 0,070 / 0,175 0,137 0,095), même middle Dirt_01 ; ancien 133,119,88 à la main"
   },
   "Dirt_03": {
    "rgb": [
@@ -433,6 +433,86 @@
    "grain": 0.8,
    "scale": 3,
    "src": "MGP 30/11 : comme MountainGrass_02"
+  },
+  "Rock_02": {
+   "rgb": [
+    79.2,
+    76.2,
+    71.39999999999999
+   ],
+   "grain": 1,
+   "scale": 2,
+   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : = Rock_01 (même middle Debris_Rock_01, mêmes teintes)"
+  },
+  "Grass_03_default": {
+   "rgb": [
+    96,
+    102,
+    62
+   ],
+   "grain": 0.8,
+   "scale": 3,
+   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : = Grass_03 (même middle Grass_03, mêmes teintes)"
+  },
+  "ZI_Crop_Field_02": {
+   "rgb": [
+    155,
+    140,
+    97
+   ],
+   "grain": 0.5,
+   "scale": 3,
+   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Crop_Field_01 x MiddleColor 0.827 0.851 0.937 (même middle Crop_Field_01)"
+  },
+  "ZI_Crop_Field_04": {
+   "rgb": [
+    164,
+    139,
+    95
+   ],
+   "grain": 0.5,
+   "scale": 3,
+   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Crop_Field_01 x MiddleColor 0.933 0.827 0.902 (même middle Crop_Field_01)"
+  },
+  "zi_Dirt_04": {
+   "rgb": [
+    145,
+    129,
+    86
+   ],
+   "grain": 0.5,
+   "scale": 3,
+   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Crop_Field_01 x MiddleColor 0.710 0.710 0.710 (même middle Crop_Field_01)"
+  },
+  "Debris_Coal_02": {
+   "rgb": [
+    41,
+    39,
+    38
+   ],
+   "grain": 0.6,
+   "scale": 3,
+   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : rendu de près en jeu (Zimnitrita, 63,60,59) / 1,55 (rapport rendu / palette mesuré sur Grass_03 dans la même scène)"
+  },
+  "Debris_Coal_01": {
+   "rgb": [
+    29,
+    28,
+    29
+   ],
+   "grain": 0.6,
+   "scale": 3,
+   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Debris_Coal_02 x MiddleColor 0.231 0.231 0.231 / 0,497 0,467 0,430 (même middle)"
+  },
+  "Debris_Coal_03": {
+   "rgb": [
+    35,
+    34,
+    33
+   ],
+   "grain": 0.6,
+   "scale": 3,
+   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Debris_Coal_02 x MiddleColor 0.353 0.356 0.311 / 0,497 0,467 0,430 (même middle)"
   }
  },
  "families": [
