@@ -10,3 +10,11 @@ Installation : copier le fichier dans l'addon Workbench « Mapgenerator » de Re
 avec le monde (dépendance du projet, à retirer avant une publication), activer l'API réseau du Workbench, puis
 onglet Satmap > Topo, style réaliste, « Exporter du Workbench ». Le Workbench demande d'autoriser l'écriture
 du fichier (« Script Authorization Required ») : répondre Yes.
+
+`MG_SondeEmatApi.c` : fonction `MG_SondeEmat` (lecture seule). Requête `{"emat": "{GUID}chemin.emat"}` ; réponse :
+la classe du shader et toutes les variables du matériau, telles que le Workbench les décrit (même code que
+`GetResourceInfo` de BI, `MaterialResourceInfo`, mais sans exiger de `.meta`, absent des fichiers du jeu empaquetés).
+Champs utiles pour la palette de la satmap : `BCRMiddleMap` (texture middle), `MiddleColor` et `Color` (teintes),
+`SatMapBlend` / `SatMapBrightness`, `ScaleUV` / `MiddleScaleUV`, `ClutterConfig`. Même installation que ci-dessus,
+dans `Scripts/WorkbenchGame/MapGen/` : les fonctions réseau ne compilent pas dans `Scripts/Game` (type
+`NetApiHandler` inconnu), où l'addon ne garde que ses 3 entités.
