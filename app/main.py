@@ -1851,7 +1851,7 @@ class Api:
                                  relief_strength=float(relief_strength), trees=trees,
                                  terrain_size_m=grid["grid_w"] * grid["tile_size_m"],
                                  water=self._water_bodies(proj, rp, "[CARTE2D]") if water else None,
-                                 log=self._log)
+                                 log=self._log, masques=self._masques_diagnostic())
             if not res.get("ok"):
                 self._log(f"[CARTE2D] Échec : {res.get('error')}")
                 return res

@@ -280,3 +280,24 @@ def rapport_zone(scan: dict, zone: Path, seuil: float = 0.01) -> str:
     if len(trop) > 50 or len(faibles) > 50:
         L.append("  (50 premiers blocs de chaque liste ; l'export CSV de la carte globale donne tout)")
     return "\n".join(L)
+
+
+# ── Poids réduits par classe de surface (fonds de carte) ─────────────────────────────────────────────────
+
+def poids_par_classe(dossier: Path, size: int, classer) -> dict:
+    """{classe: poids (size x size, 0 à 1, nord en haut)} : somme des masques dont classer(nom) renvoie la classe
+    (None = surface ignorée), poids exact (masque >> 3) / 31 ramené à size px."""
+    import cv2
+    Image.MAX_IMAGE_PIXELS = None
+    out = {}
+    for f in sorted(Path(dossier).glob("*.png")):
+        k = classer(f.stem)
+        if k is None:
+            continue
+        with Image.open(f) as im:
+            a = np.asarray(im if im.mode == "L" else im.convert("L"))
+        if not a.any():
+            continue
+        w = cv2.resize((a >> 3).astype(np.float32) / POIDS_MAX, (size, size), interpolation=cv2.INTER_AREA)
+        out[k] = out[k] + w if k in out else w
+    return {k: np.clip(v, 0, 1) for k, v in out.items()}

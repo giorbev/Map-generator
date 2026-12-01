@@ -113,20 +113,11 @@ def _est_champ(nom) -> bool:
 
 def _poids_masques(dossier, size):
     """Poids (size x size, nord en haut) des textures de forêt et de culture, d'après les masques exportés
-    officiellement par le Workbench (un PNG 8 bits par surface nommé comme son .emat, nord en haut)."""
-    from PIL import Image
-    Image.MAX_IMAGE_PIXELS = None
-    w_f, w_c = np.zeros((size, size), np.float32), np.zeros((size, size), np.float32)
-    for f in sorted(Path(dossier).glob("*.png")):
-        dest = w_f if _est_foret(f.stem) else (w_c if _est_champ(f.stem) else None)
-        if dest is None:
-            continue
-        with Image.open(f) as im:
-            a = np.asarray(im.convert("L") if im.mode != "L" else im, np.float32)
-        if a.any():
-            # masque = poids (0 à 31) x 8 : poids exact = (masque >> 3) / 31, comme les tuiles
-            dest += cv2.resize(np.floor(a / 8) / 31, (size, size), interpolation=cv2.INTER_AREA)
-    return np.clip(w_f, 0, 1), np.clip(w_c, 0, 1)
+    officiellement par le Workbench (masques_blocs.poids_par_classe)."""
+    from masques_blocs import poids_par_classe
+    w = poids_par_classe(dossier, size, lambda n: "f" if _est_foret(n) else ("c" if _est_champ(n) else None))
+    vide = np.zeros((size, size), np.float32)
+    return w.get("f", vide), w.get("c", vide)
 
 
 def _painted_weights(data_dir, editor_dir, prefix, surfaces, grid_w, num_blk, size):
