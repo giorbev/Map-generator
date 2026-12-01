@@ -1455,9 +1455,15 @@ class Api:
     # ── Satmap ───────────────────────────────────────────────────────────────────
 
     def _heights_for_sea(self, proj: Path, rp: dict, grid: dict, data_dir: Path, tile_prefix: str, tag: str):
-        """Altitudes (nord en haut) pour la mer : terrain Workbench (.bterr de .EditorData, retouches comprises) ;
-        à défaut, cache de l'atlas s'il correspond à la heightmap du projet, sinon le fichier .asc ; sinon None."""
+        """Altitudes (nord en haut) pour la mer : terrain Workbench exporté par son API réseau (altitudes_exporter,
+        voie officielle) ; sinon terrain Workbench décodé (.bterr de .EditorData, retouches comprises) ; à défaut,
+        cache de l'atlas s'il correspond à la heightmap du projet, sinon le fichier .asc ; sinon None."""
         import numpy as np
+        f, meta = self._altitudes_fichiers(proj)
+        if f.exists() and meta.exists():
+            m = json.loads(meta.read_text(encoding="utf-8"))
+            self._log(f"{tag} Mer : altitudes exportées par le Workbench le {m.get('date', '?')}")
+            return np.load(f)
         from bterr_reader import load_workbench_heights
         heights = load_workbench_heights(rp["editor_dir"], data_dir, tile_prefix,
                                          grid["grid_w"], grid["num_blk"], log=self._log)
@@ -1479,6 +1485,58 @@ class Api:
             return heights
         self._log(f"{tag} Heightmap introuvable : carte sans mer")
         return None
+
+    @staticmethod
+    def _altitudes_fichiers(proj: Path):
+        """Cache des altitudes exportées par le Workbench : (tableau .npy, métadonnées .json)."""
+        d = Path(proj) / "outputs" / "cache"
+        return d / "altitudes_workbench.npy", d / "altitudes_workbench.json"
+
+    def _verifier_monde(self, port: int, grid: dict, terrain: int = 0):
+        """Message d'erreur si le terrain ouvert dans le Workbench n'est pas celui du projet (grille, taille), sinon None."""
+        import workbench_net
+        info = workbench_net.appeler(int(port), "GetTerrainInfo", {"terrainIndex": int(terrain)}, 30)
+        taille_wb = (int(info.get("resolutionX", 0)) - 1) * float(info.get("unitScale", 0))
+        taille_proj = grid["grid_w"] * grid["tile_size_m"]
+        if int(info.get("tilesX", 0)) != int(grid["grid_w"]) or abs(taille_wb - taille_proj) > 1:
+            return (f"Le monde ouvert dans le Workbench ({info.get('tilesX')} tuiles, {taille_wb:.0f} m) n'est pas "
+                    f"celui du projet ({grid['grid_w']} tuiles, {taille_proj:.0f} m) : ouvrir le bon monde")
+        return None
+
+    def altitudes_exporter(self, port: int, terrain: int = 0) -> dict:
+        """Fait lire au Workbench (API réseau, GetTileHeightmap) les altitudes de tout le terrain ouvert et les garde
+        en cache dans le projet : topos, carte 2D et onglet EAU les lisent ensuite à la place du .bterr."""
+        if not _session["current_project_path"]:
+            return {"ok": False, "error": "Aucun projet ouvert"}
+        try:
+            import time
+            import numpy as np
+            import workbench_net
+            proj = Path(_session["current_project_path"])
+            grid = self._get_project_grid()
+            if not grid.get("ok"):
+                return {"ok": False, "error": grid["error"]}
+            err = self._verifier_monde(port, grid, terrain)
+            if err:
+                return {"ok": False, "error": err}
+            self._log(f"[ALTITUDES] Lecture des altitudes par le Workbench (port {port}, terrain {terrain})…")
+            t0 = time.time()
+            H, info = workbench_net.exporter_altitudes(int(port), int(terrain), log=self._log)
+            f, meta = self._altitudes_fichiers(proj)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_name(f.stem + ".tmp.npy")
+            np.save(tmp, H)
+            tmp.replace(f)
+            m = {"date": time.strftime("%d/%m/%Y %H:%M"), "taille_px": int(H.shape[0]),
+                 "min_m": round(float(H.min()), 2), "max_m": round(float(H.max()), 2),
+                 "terrain": {k: info.get(k) for k in ("resolutionX", "resolutionY", "tilesX", "tilesY", "unitScale")}}
+            meta.write_text(json.dumps(m, indent=1, ensure_ascii=False), encoding="utf-8")
+            self._log(f"[ALTITUDES] {H.shape[0]} x {H.shape[1]} points, de {m['min_m']} à {m['max_m']} m, "
+                      f"en {time.time() - t0:.0f} s")
+            return {"ok": True, **m, "secondes": round(time.time() - t0)}
+        except Exception as e:
+            self._log(f"[ALTITUDES] Échec : {e}")
+            return {"ok": False, "error": str(e)}
 
     def _water_bodies(self, proj: Path, rp: dict, tag: str):
         """Lacs et rivières des .layer du monde (dossier parent de Terrain), cache dans outputs/cache ; None si absent."""
@@ -1668,14 +1726,9 @@ class Api:
             grid = self._get_project_grid()
             if not grid.get("ok"):
                 return {"ok": False, "error": grid["error"]}
-            import workbench_net
-            info = workbench_net.appeler(int(port), "GetTerrainInfo", {"terrainIndex": 0}, 30)
-            taille_wb = (int(info.get("resolutionX", 0)) - 1) * float(info.get("unitScale", 0))
-            taille_proj = grid["grid_w"] * grid["tile_size_m"]
-            if int(info.get("tilesX", 0)) != int(grid["grid_w"]) or abs(taille_wb - taille_proj) > 1:
-                return {"ok": False, "error": f"Le monde ouvert dans le Workbench ({info.get('tilesX')} tuiles, "
-                                              f"{taille_wb:.0f} m) n'est pas celui du projet ({grid['grid_w']} tuiles, "
-                                              f"{taille_proj:.0f} m) : ouvrir le bon monde"}
+            err = self._verifier_monde(port, grid)
+            if err:
+                return {"ok": False, "error": err}
             f = carte_workbench.chemin_export(proj)
             self._log(f"[TOPO] Export des routes et bâtiments par le Workbench (port {port}) vers {f}")
             r = carte_workbench.exporter(int(port), f, 3600)

@@ -144,6 +144,10 @@ body{background:var(--bg-0);font-family:var(--font-body);color:var(--text);displ
       <button class="btn-secondary" onclick="pickPropreDir()" data-i18n="propre.pick.btn">Choisir un dossier...</button>
       <div id="propre-masks-status" class="hidden status"></div>
     </div>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 12px">
+      <button class="btn-secondary" id="btn-alt-export" onclick="exportAltitudes()" data-i18n="alt.export.btn">Exporter les altitudes du Workbench</button>
+      <div id="alt-status" class="hidden status"></div>
+    </div>
 
     <div class="divider"></div>
     <div class="section-title" data-i18n="propre.palette">2. Couleurs des surfaces peintes</div>
@@ -715,6 +719,17 @@ function exportPropre() {
     showStatus('propre-masks-status', res && res.ok ? 'ok' : 'err', res && res.ok ? (res.nb + ' ' + window._i18n.t('propre.n.masks') + (res.vides ? ' (' + res.vides + ' ' + window._i18n.t('propre.empty.removed') + ')' : '')) : (res ? res.error : ''));
     loadPropre();
   }).catch(function(e) { btn.disabled = false; showStatus('propre-masks-status', 'err', String(e)); });
+}
+function exportAltitudes() {
+  var btn = document.getElementById('btn-alt-export');
+  btn.disabled = true;
+  showStatus('alt-status', 'ok', window._i18n.t('alt.export.running'));
+  var port = parseInt(document.getElementById('propre-port').value), ter = parseInt(document.getElementById('propre-terrain').value);
+  window.pywebview.api.altitudes_exporter(port, ter).then(function(res) {
+    btn.disabled = false;
+    showStatus('alt-status', res && res.ok ? 'ok' : 'err', res && res.ok ?
+      (res.taille_px + ' px, ' + res.min_m + ' / ' + res.max_m + ' m, ' + res.secondes + ' s') : (res ? res.error : ''));
+  }).catch(function(e) { btn.disabled = false; showStatus('alt-status', 'err', String(e)); });
 }
 function generatePropre() {
   var btn = document.getElementById('btn-propre-gen');

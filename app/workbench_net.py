@@ -87,3 +87,27 @@ def exporter_masques(port: int, terrain: int, dossier: str, delai_s: float) -> b
     Les masques sont à la résolution de la Surface Map ; leur somme vaut 255 sur chaque pixel."""
     rep = appeler(port, "ExportSurfaceMasks", {"terrainIndex": int(terrain), "exportDirectory": str(dossier)}, delai_s)
     return bool(rep.get("success", False))
+
+
+def exporter_altitudes(port: int, terrain: int, log=print):
+    """Altitudes du terrain ouvert dans le Workbench (retouches comprises), tuile par tuile (GetTileHeightmap) :
+    (tableau float32 de côté resolutionX, nord en haut ; infos de GetTerrainInfo). Vérifié identique au bit près
+    au .asc du projet sur ZBK le 30/11/2026. Chaque tuile a (pas + 1) points, ligne 0 au sud, tileY compté depuis
+    le sud ; les tuiles voisines partagent leur bord."""
+    import time
+    import numpy as np
+    info = appeler(port, "GetTerrainInfo", {"terrainIndex": int(terrain)}, 60)
+    nx, ny = int(info["tilesX"]), int(info["tilesY"])
+    rx, ry = int(info["resolutionX"]), int(info["resolutionY"])
+    px, py = (rx - 1) // nx, (ry - 1) // ny
+    H = np.zeros((ry, rx), np.float32)            # ligne 0 = sud pendant l'assemblage
+    t0 = time.time()
+    for ty in range(ny):
+        for tx in range(nx):
+            rep = appeler(port, "GetTileHeightmap", {"terrainIndex": int(terrain), "tileX": tx, "tileY": ty},
+                          600 if (tx, ty) == (0, 0) else 60)
+            h = np.asarray(rep["heightMap"], np.float32).reshape(py + 1, px + 1)
+            H[ty * py:ty * py + py + 1, tx * px:tx * px + px + 1] = h
+        if (ty + 1) % max(1, ny // 8) == 0:
+            log(f"[ALTITUDES] lignes de tuiles {ty + 1}/{ny} ({time.time() - t0:.0f} s)")
+    return H[::-1].copy(), info

@@ -181,6 +181,8 @@
     'propre.masks.dir': { EN: 'Masks folder', FR: 'Dossier des masques' },
     'propre.port': { EN: 'Workbench Net API port / terrain', FR: 'Port Net API du Workbench / terrain' },
     'propre.export.btn': { EN: 'Export from the Workbench', FR: 'Exporter du Workbench' },
+    'alt.export.btn': { EN: 'Export the heights from the Workbench', FR: 'Exporter les altitudes du Workbench' },
+    'alt.export.running': { EN: 'The Workbench reads the heights tile by tile (a few minutes). Topo maps, 2D map and WATER then use them instead of the terrain files. Export again after editing the terrain.', FR: "Le Workbench lit les altitudes tuile par tuile (quelques minutes). Les topos, la carte 2D et l'onglet EAU les utilisent ensuite à la place des fichiers du terrain. Réexporter après avoir modifié le terrain." },
     'propre.export.running': { EN: 'The Workbench is exporting the masks (several minutes on a large map). If it shows a "Script Authorization Required" window for ExportSurfaceMasks, answer Yes.', FR: "Le Workbench exporte les masques (plusieurs minutes sur une grande carte). S'il affiche une fenêtre « Script Authorization Required » pour ExportSurfaceMasks, répondre Yes." },
     'propre.pick.btn': { EN: 'Choose a folder...', FR: 'Choisir un dossier...' },
     'propre.palette': { EN: '2. Colours of the painted surfaces', FR: '2. Couleurs des surfaces peintes' },
