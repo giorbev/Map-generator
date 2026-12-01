@@ -876,6 +876,9 @@ class Api:
         from tile_inspector import SCAN_FORMAT_VERSION, source_signature
         if data.get("version") != SCAN_FORMAT_VERSION or "source" not in data:
             return True
+        if data.get("origine") == "masques":
+            from masques_blocs import signature_source
+            return signature_source(Path(data["source"]["masques"])) != data["source"]
         grid = self._get_tile_grid()
         if not grid.get("ok"):
             return True
@@ -964,7 +967,21 @@ class Api:
             cache_dir.mkdir(parents=True, exist_ok=True)
             cache_json = cache_dir / "qtre_scan.json"
 
-            # Appel direct, même chemin en dev et en exe
+            masques = self._masques_diagnostic()
+            if masques is not None:
+                # voie officielle : masques exportés par le Workbench, sans décoder les .ttile ni les _layer
+                import masques_blocs
+                from tile_inspector import SCAN_FORMAT_VERSION
+                self._log(f"[DIAGNOSTIC] Scan des masques du Workbench ({masques})…")
+                res = masques_blocs.scanner(masques, cache_dir / "masques_tuiles", grid_w, num_blk,
+                                            int(grid["surface_tile_px"]), log=self._log)
+                scan = masques_blocs.scan_json(res, grid_w, num_blk, block_budget, SCAN_FORMAT_VERSION)
+                cache_json.write_text(json.dumps(scan, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+                self._log(f"[DIAGNOSTIC] Scan terminé : {len(scan['tiles'])} tuiles, {len(res['surfaces'])} surfaces "
+                          f"peintes, grille={grid_w}×{grid_w}, budget={block_budget} (masques du Workbench)")
+                return {"ok": True, "n_tiles": len(scan["tiles"]), "log": ""}
+
+            # Repli : décodage des .ttile et _layer (projet sans masques exportés)
             import io, contextlib
             from tile_inspector import export_json
             buf = io.StringIO()
@@ -999,6 +1016,11 @@ class Api:
             _session["scan_v2"] = data
             _session["scan_v2_key"] = key
         return {"ok": True, "data": _session["scan_v2"]}
+
+    def _masques_diagnostic(self):
+        """Dossier des masques exportés par le Workbench (celui de la satmap propre) s'il en contient, sinon None."""
+        d = self._satmap_propre_contexte()["masques"]
+        return d if d.is_dir() and any(d.glob("*.png")) else None
 
     def _surface_name(self, surfaces: list, mat_id: int) -> str:
         """Nom du matériau mat_id dans la table du .terr (MAT_<id> s'il est hors table)."""
@@ -1053,7 +1075,7 @@ class Api:
             grid = self._get_tile_grid()
             if not grid.get("ok"):
                 return {"ok": False, "error": grid["error"]}
-            surfaces = grid["dirs"]["surfaces"]
+            surfaces = scan["data"].get("surfaces") or grid["dirs"]["surfaces"]
             counts = {}
             for t in scan["data"]["tiles"]:
                 for b in t["blocks"]:
@@ -1100,8 +1122,8 @@ class Api:
             grid = self._get_tile_grid()
             if not grid.get("ok"):
                 return {"ok": False, "error": grid["error"]}
-            surfaces = grid["dirs"]["surfaces"]
             data = scan["data"]
+            surfaces = data.get("surfaces") or grid["dirs"]["surfaces"]
             num_blk = data["num_blk"]
             budget = data["block_budget"]
             block_px = data["block_px"] or 1
@@ -1149,6 +1171,27 @@ class Api:
             dirs = grid["dirs"]
             dest_dir = Path(_session["current_project_path"]) / "outputs" / "generated" / "tiles"
             dest_dir.mkdir(parents=True, exist_ok=True)
+
+            scan = self._load_scan_v2()
+            if scan.get("ok") and scan["data"].get("origine") == "masques":
+                # voie officielle : poids de la tuile tirés du cache des masques écrit par le scan global
+                import masques_blocs
+                if mode == "validate":
+                    return {"ok": False, "error": "Validate contrôle les fichiers .ttile et _layer : sans objet avec les masques du Workbench"}
+                cache = Path(_session["current_project_path"]) / "outputs" / "cache" / "masques_tuiles"
+                poids = masques_blocs.poids_tuile(cache, tx, ty)
+                if not poids:
+                    return {"ok": False, "error": f"Tuile ({tx},{ty}) absente du cache des masques : relancer le scan global"}
+                if mode == "inspect":
+                    img_path = dest_dir / f"tile_{tx}_{ty}_cleanup.png"
+                    lignes = masques_blocs.image_inspect(poids, tx, ty, grid["num_blk"], 0.01,
+                                                         self._satmap_propre_contexte()["palette"], img_path)
+                else:
+                    img_path = dest_dir / f"tile_{tx}_{ty}_weights.png"
+                    lignes = masques_blocs.image_poids(poids, tx, ty, grid["num_blk"], img_path)
+                self._log(f"[DIAGNOSTIC] Inspect ({tx},{ty}) mode={mode} (masques du Workbench)")
+                log = "\n".join([f"MODE {mode.upper()} - Tile ({tx},{ty}), masques du Workbench"] + lignes)
+                return {"ok": True, "log": log, "img_b64": base64.b64encode(img_path.read_bytes()).decode()}
 
             from clean_weights import mode_inspect, mode_weights, mode_validate
             args = (tx, ty, Path(dirs["data_dir"]), Path(dirs["editor_dir"]), dirs["surfaces"])
@@ -2132,6 +2175,14 @@ class Api:
             if not mask.exists():
                 return {"ok": False, "error": f"Masque introuvable : {mask_path}"}
 
+            scan = self._load_scan_v2()
+            if scan.get("ok") and scan["data"].get("origine") == "masques":
+                # voie officielle : blocs du scan global des masques du Workbench
+                from masques_blocs import rapport_zone
+                log = rapport_zone(scan["data"], mask)
+                self._log(f"[DIAGNOSTIC] Scan zone termine : {mask.name} (masques du Workbench)")
+                return {"ok": True, "log": log}
+
             # Récupérer grille et tile_prefix
             grid = self._get_tile_grid()
             if not grid.get("ok"):
@@ -2139,7 +2190,7 @@ class Api:
 
             dirs = grid["dirs"]
 
-            # Appel direct
+            # Repli : décodage des tuiles (projet sans masques exportés)
             from clean_weights import mode_scan_zone
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
