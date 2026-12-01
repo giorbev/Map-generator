@@ -493,7 +493,7 @@ class Api:
             # Recharger matériaux si addon_reforger a changé (affecte chemin .terr)
             if key == "addon_reforger" and old_value != folder_path:
                 _session["current_project"] = data  # Mettre à jour session avant reload
-                self._load_materials_from_terr()
+                self._load_materials()
         except Exception as e:
             return {"ok": False, "error": str(e)}
         self._log(f"[TERRAIN] Dossier {key} : {folder_path}")
@@ -873,18 +873,10 @@ class Api:
 
     def _qtre_cache_stale(self, data: dict) -> bool:
         """Cache QTRE périmé : ancien format, ou .ttile / _layer ajoutés, retirés ou modifiés depuis le scan."""
-        from tile_inspector import SCAN_FORMAT_VERSION, source_signature
-        if data.get("version") != SCAN_FORMAT_VERSION or "source" not in data:
+        from masques_blocs import SCAN_FORMAT_VERSION, signature_source
+        if data.get("version") != SCAN_FORMAT_VERSION or data.get("origine") != "masques" or "source" not in data:
             return True
-        if data.get("origine") == "masques":
-            from masques_blocs import signature_source
-            return signature_source(Path(data["source"]["masques"])) != data["source"]
-        grid = self._get_tile_grid()
-        if not grid.get("ok"):
-            return True
-        dirs = grid["dirs"]
-        current = source_signature(Path(dirs["data_dir"]), Path(dirs["editor_dir"]), grid["tile_prefix"])
-        return current != data["source"]
+        return signature_source(Path(data["source"]["masques"])) != data["source"]
 
     def get_satmap_b64(self) -> dict:
         """Retourne la satmap fond encodée en base64 pour la grille QTRE."""
@@ -928,7 +920,8 @@ class Api:
             return {"has_cache": False}
 
     def scan_tiles(self) -> dict:
-        """Scanne toutes les tuiles .ttile (tile_inspector.export_json, appel direct en dev comme en exe)."""
+        """Scan global du Tile Diagnostic : textures et couverture de chaque bloc d'après les masques exportés par le
+        Workbench (masques_blocs), écrit dans outputs/cache/qtre_scan.json."""
         if not _session["current_project_path"]:
             return {"ok": False, "error": "Aucun projet ouvert"}
         try:
@@ -941,10 +934,6 @@ class Api:
 
             grid_w = grid["grid_w"]
             num_blk = grid["num_blk"]
-            tile_prefix = grid["tile_prefix"]
-            dirs = grid["dirs"]
-            data_dir = Path(dirs["data_dir"])
-            editor_dir = Path(dirs["editor_dir"])
 
             # Lire reforger_block_limit
             pjson = proj / "project.json"
@@ -961,40 +950,22 @@ class Api:
             if block_budget not in (5, 7):
                 return {"ok": False, "error_key": "terrain.budget.error.invalid"}
 
-            if not data_dir.exists():
-                return {"ok": False, "error": f"Dossier .Data introuvable : {data_dir}"}
             cache_dir = proj / "outputs" / "cache"
             cache_dir.mkdir(parents=True, exist_ok=True)
             cache_json = cache_dir / "qtre_scan.json"
 
             masques = self._masques_diagnostic()
-            if masques is not None:
-                # voie officielle : masques exportés par le Workbench, sans décoder les .ttile ni les _layer
-                import masques_blocs
-                from tile_inspector import SCAN_FORMAT_VERSION
-                self._log(f"[DIAGNOSTIC] Scan des masques du Workbench ({masques})…")
-                res = masques_blocs.scanner(masques, cache_dir / "masques_tuiles", grid_w, num_blk,
-                                            int(grid["surface_tile_px"]), log=self._log)
-                scan = masques_blocs.scan_json(res, grid_w, num_blk, block_budget, SCAN_FORMAT_VERSION)
-                cache_json.write_text(json.dumps(scan, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-                self._log(f"[DIAGNOSTIC] Scan terminé : {len(scan['tiles'])} tuiles, {len(res['surfaces'])} surfaces "
-                          f"peintes, grille={grid_w}×{grid_w}, budget={block_budget} (masques du Workbench)")
-                return {"ok": True, "n_tiles": len(scan["tiles"]), "log": ""}
-
-            # Repli : décodage des .ttile et _layer (projet sans masques exportés)
-            import io, contextlib
-            from tile_inspector import export_json
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                rc = export_json(data_dir, editor_dir, cache_json, grid_w, num_blk, tile_prefix, block_budget)
-            log = buf.getvalue()[-3000:]
-            if rc != 0:
-                return {"ok": False, "error": "Erreur scan", "log": log}
-            scan_data = json.loads(cache_json.read_text(encoding="utf-8")) if cache_json.exists() else {}
-            n = len(scan_data.get("tiles", []))
-            budget_str = f", budget={block_budget}" if block_budget else ""
-            self._log(f"[DIAGNOSTIC] Scan terminé : {n} tuiles, grille={grid_w}×{grid_w}, préfixe={tile_prefix}{budget_str}")
-            return {"ok": True, "n_tiles": n, "log": log}
+            if masques is None:
+                return {"ok": False, "error": "Pas de masques du Workbench : les exporter d'abord (onglet Satmap propre)"}
+            import masques_blocs
+            self._log(f"[DIAGNOSTIC] Scan des masques du Workbench ({masques})…")
+            res = masques_blocs.scanner(masques, cache_dir / "masques_tuiles", grid_w, num_blk,
+                                        int(grid["surface_tile_px"]), log=self._log)
+            scan = masques_blocs.scan_json(res, grid_w, num_blk, block_budget, masques_blocs.SCAN_FORMAT_VERSION)
+            cache_json.write_text(json.dumps(scan, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            self._log(f"[DIAGNOSTIC] Scan terminé : {len(scan['tiles'])} tuiles, {len(res['surfaces'])} surfaces "
+                      f"peintes, grille={grid_w}×{grid_w}, budget={block_budget} (masques du Workbench)")
+            return {"ok": True, "n_tiles": len(scan["tiles"]), "log": ""}
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
@@ -1002,7 +973,7 @@ class Api:
 
     def _load_scan_v2(self) -> dict:
         """Charge qtre_scan.json (format version 2), gardé en mémoire tant que le fichier ne change pas."""
-        from tile_inspector import SCAN_FORMAT_VERSION
+        from masques_blocs import SCAN_FORMAT_VERSION
         if not _session["current_project_path"]:
             return {"ok": False, "error": "Aucun projet ouvert"}
         cache = Path(_session["current_project_path"]) / "outputs" / "cache" / "qtre_scan.json"
@@ -1075,7 +1046,7 @@ class Api:
             grid = self._get_tile_grid()
             if not grid.get("ok"):
                 return {"ok": False, "error": grid["error"]}
-            surfaces = scan["data"].get("surfaces") or grid["dirs"]["surfaces"]
+            surfaces = scan["data"]["surfaces"]
             counts = {}
             for t in scan["data"]["tiles"]:
                 for b in t["blocks"]:
@@ -1123,7 +1094,7 @@ class Api:
             if not grid.get("ok"):
                 return {"ok": False, "error": grid["error"]}
             data = scan["data"]
-            surfaces = data.get("surfaces") or grid["dirs"]["surfaces"]
+            surfaces = data["surfaces"]
             num_blk = data["num_blk"]
             budget = data["block_budget"]
             block_px = data["block_px"] or 1
@@ -1157,7 +1128,6 @@ class Api:
         """
         try:
             import base64
-            import io, contextlib
             if mode not in ("inspect", "weights", "validate"):
                 return {"ok": False, "error": f"Mode inconnu : {mode}"}
             grid = self._get_tile_grid()
@@ -1168,56 +1138,26 @@ class Api:
             if not (0 <= tx < grid_w and 0 <= ty < grid_w):
                 return {"ok": False, "error_key": "diag.tile.out.of.grid", "max": grid_w - 1}
 
-            dirs = grid["dirs"]
             dest_dir = Path(_session["current_project_path"]) / "outputs" / "generated" / "tiles"
             dest_dir.mkdir(parents=True, exist_ok=True)
 
-            scan = self._load_scan_v2()
-            if scan.get("ok") and scan["data"].get("origine") == "masques":
-                # voie officielle : poids de la tuile tirés du cache des masques écrit par le scan global
-                import masques_blocs
-                if mode == "validate":
-                    return {"ok": False, "error": "Validate contrôle les fichiers .ttile et _layer : sans objet avec les masques du Workbench"}
-                cache = Path(_session["current_project_path"]) / "outputs" / "cache" / "masques_tuiles"
-                poids = masques_blocs.poids_tuile(cache, tx, ty)
-                if not poids:
-                    return {"ok": False, "error": f"Tuile ({tx},{ty}) absente du cache des masques : relancer le scan global"}
-                if mode == "inspect":
-                    img_path = dest_dir / f"tile_{tx}_{ty}_cleanup.png"
-                    lignes = masques_blocs.image_inspect(poids, tx, ty, grid["num_blk"], 0.01,
-                                                         self._satmap_propre_contexte()["palette"], img_path)
-                else:
-                    img_path = dest_dir / f"tile_{tx}_{ty}_weights.png"
-                    lignes = masques_blocs.image_poids(poids, tx, ty, grid["num_blk"], img_path)
-                self._log(f"[DIAGNOSTIC] Inspect ({tx},{ty}) mode={mode} (masques du Workbench)")
-                log = "\n".join([f"MODE {mode.upper()} - Tile ({tx},{ty}), masques du Workbench"] + lignes)
-                return {"ok": True, "log": log, "img_b64": base64.b64encode(img_path.read_bytes()).decode()}
-
-            from clean_weights import mode_inspect, mode_weights, mode_validate
-            args = (tx, ty, Path(dirs["data_dir"]), Path(dirs["editor_dir"]), dirs["surfaces"])
-            common = {"grid_w": grid_w, "num_blk": grid["num_blk"], "tile_prefix": grid["tile_prefix"]}
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                if mode == "inspect":
-                    rc = mode_inspect(*args, threshold=0.01, output_dir=dest_dir, tile_size_m=grid["tile_size_m"],
-                                      palette=self._satmap_propre_contexte()["palette"], **common)
-                    img_path = dest_dir / f"tile_{tx}_{ty}_cleanup.png"
-                elif mode == "weights":
-                    rc = mode_weights(*args, output_dir=dest_dir, **common)
-                    img_path = dest_dir / f"tile_{tx}_{ty}_weights.png"
-                else:
-                    rc = mode_validate(*args, **common)
-                    img_path = None
-            log = buf.getvalue()
-            if len(log) > 2_000_000:
-                log = "[SORTIE TRONQUÉE]\n" + log[-2_000_000:]
-
-            self._log(f"[DIAGNOSTIC] Inspect ({tx},{ty}) mode={mode}")
-            # validate renvoie 1 quand il trouve des erreurs : le rapport reste affiché
-            if rc != 0 and mode != "validate":
-                return {"ok": False, "error": "Erreur inspect", "log": log}
-            img_b64 = base64.b64encode(img_path.read_bytes()).decode() if img_path else None
-            return {"ok": True, "log": log, "img_b64": img_b64}
+            import masques_blocs
+            if mode == "validate":
+                return {"ok": False, "error": "Validate contrôlait les fichiers .ttile et _layer, qui ne sont plus lus"}
+            cache = Path(_session["current_project_path"]) / "outputs" / "cache" / "masques_tuiles"
+            poids = masques_blocs.poids_tuile(cache, tx, ty)
+            if not poids:
+                return {"ok": False, "error": f"Tuile ({tx},{ty}) absente du cache des masques : relancer le scan global"}
+            if mode == "inspect":
+                img_path = dest_dir / f"tile_{tx}_{ty}_cleanup.png"
+                lignes = masques_blocs.image_inspect(poids, tx, ty, grid["num_blk"], 0.01,
+                                                     self._satmap_propre_contexte()["palette"], img_path)
+            else:
+                img_path = dest_dir / f"tile_{tx}_{ty}_weights.png"
+                lignes = masques_blocs.image_poids(poids, tx, ty, grid["num_blk"], img_path)
+            self._log(f"[DIAGNOSTIC] Inspect ({tx},{ty}) mode={mode} (masques du Workbench)")
+            log = "\n".join([f"MODE {mode.upper()} - Tile ({tx},{ty}), masques du Workbench"] + lignes)
+            return {"ok": True, "log": log, "img_b64": base64.b64encode(img_path.read_bytes()).decode()}
         except Exception as e:
             import traceback
             return {"ok": False, "error": str(e), "log": traceback.format_exc()[-800:]}
@@ -1423,7 +1363,7 @@ class Api:
             textures, budget, bloc_px = self._biome_contexte()
             inconnues = sorted({t for t in association.values() if t and t not in textures})
             if inconnues:
-                return {"ok": False, "error": "Textures absentes du .terr : " + ", ".join(inconnues)}
+                return {"ok": False, "error": "Textures absentes de la liste des surfaces du terrain : " + ", ".join(inconnues)}
             pj = proj / "project.json"
             data = json.loads(pj.read_text(encoding="utf-8"))
             data["biome_climat"] = {"nom": nom, "association": association, "updated": datetime.now().isoformat()}
@@ -1455,21 +1395,16 @@ class Api:
     # ── Satmap ───────────────────────────────────────────────────────────────────
 
     def _heights_for_sea(self, proj: Path, rp: dict, grid: dict, data_dir: Path, tile_prefix: str, tag: str):
-        """Altitudes (nord en haut) pour la mer : terrain Workbench exporté par son API réseau (altitudes_exporter,
-        voie officielle) ; sinon terrain Workbench décodé (.bterr de .EditorData, retouches comprises) ; à défaut,
-        cache de l'atlas s'il correspond à la heightmap du projet, sinon le fichier .asc ; sinon None."""
+        """Altitudes (nord en haut) : terrain exporté par l'API réseau du Workbench (altitudes_exporter, retouches
+        comprises) ; à défaut, cache de l'atlas s'il correspond à la heightmap du projet, sinon le fichier .asc ;
+        sinon None."""
         import numpy as np
         f, meta = self._altitudes_fichiers(proj)
         if f.exists() and meta.exists():
             m = json.loads(meta.read_text(encoding="utf-8"))
             self._log(f"{tag} Mer : altitudes exportées par le Workbench le {m.get('date', '?')}")
             return np.load(f)
-        from bterr_reader import load_workbench_heights
-        heights = load_workbench_heights(rp["editor_dir"], data_dir, tile_prefix,
-                                         grid["grid_w"], grid["num_blk"], log=self._log)
-        if heights is not None:
-            self._log(f"{tag} Mer : altitudes du terrain Workbench (.bterr)")
-            return heights
+        self._log(f"{tag} Altitudes du Workbench non exportées (onglet Satmap propre) : heightmap du projet")
         cache, problem = _terrain_cache(proj)
         if not problem:
             with np.load(str(cache), allow_pickle=True) as d:
@@ -1639,12 +1574,9 @@ class Api:
             self._log(f"[TOPO] {veg.get('error')} : forêts tirées des seules textures")
         port = self._port_layers(world_dir, proj)
         self._log(f"[TOPO] Fond militaire {size} px…")
-        # forêts et champs peints : masques exportés par le Workbench s'il y en a, sinon décodage des tuiles
-        masques = self._satmap_propre_contexte()["masques"]
-        masques = masques if masques.is_dir() and any(masques.glob("*.png")) else None
+        # forêts et champs peints : masques exportés par le Workbench
+        masques = self._masques_diagnostic()
         return generate_fond_militaire(heights, out, grid["grid_w"] * grid["tile_size_m"], size=size,
-                                       data_dir=data_dir, editor_dir=rp["editor_dir"], tile_prefix=tile_prefix,
-                                       surfaces=rp["surfaces"], grid_w=grid["grid_w"], num_blk=grid["num_blk"],
                                        trees=veg if veg.get("ok") else None,
                                        water=bodies, port=port, talus=talus,
                                        legende=legende, lang=lang, log=self._log, masques=masques)
@@ -1680,8 +1612,7 @@ class Api:
     def _fond_realiste(self, proj: Path, rp: dict, grid: dict, satmap: Path, heights, bodies, out: Path,
                        size: int) -> dict:
         """Rassemble arbres, routes et bâtiments (.layer et .topo) du monde puis écrit le fond satellite réaliste."""
-        from fond_militaire import find_topo, read_topo_buildings
-        from fond_realiste import generate_fond_realiste, read_topo_roads
+        from fond_realiste import generate_fond_realiste
         from layer_objets import load_objets
         from layer_vegetation import load_vegetation
         world_dir = Path(rp["terrain_dir"]).parent
@@ -1695,21 +1626,14 @@ class Api:
                       f"{obj['files']} .layer{' (cache)' if obj['cached'] else ''}")
         else:
             self._log(f"[TOPO] {obj.get('error')} : revêtements et catégories de bâtiments par défaut")
-        buildings, roads, revs = None, None, None
         export = carte_workbench.chemin_export(proj)
-        if export.exists():
-            # routes et bâtiments exportés par le Workbench (voie officielle, sans décoder le .topo)
-            c = carte_workbench.lire_carte(export, grid["grid_w"] * grid["tile_size_m"])
-            buildings, roads, revs = c["batiments"], c["routes"], c["revetements"]
-            self._log(f"[TOPO] {len(roads)} routes et {len(buildings)} bâtiments lus dans l'export du Workbench "
-                      f"({export.name}) ; générateurs non routiers ignorés : {c['ignorees']}")
-        else:
-            topo = find_topo(world_dir)
-            if topo:
-                buildings, roads = read_topo_buildings(topo), read_topo_roads(topo)
-                self._log(f"[TOPO] {len(roads)} routes et {len(buildings)} bâtiments lus dans {topo.name}")
-            else:
-                self._log("[TOPO] Ni export du Workbench ni .topo : ni routes ni toits")
+        if not export.exists():
+            return {"ok": False, "error": "Routes et bâtiments non exportés : bouton « Exporter du Workbench » de "
+                                          "l'onglet Topo (style réaliste), le monde ouvert avec l'addon Mapgenerator"}
+        c = carte_workbench.lire_carte(export, grid["grid_w"] * grid["tile_size_m"])
+        buildings, roads, revs = c["batiments"], c["routes"], c["revetements"]
+        self._log(f"[TOPO] {len(roads)} routes et {len(buildings)} bâtiments lus dans l'export du Workbench "
+                  f"({export.name}) ; générateurs non routiers ignorés : {c['ignorees']}")
         return generate_fond_realiste(satmap, heights, out, grid["grid_w"] * grid["tile_size_m"], size=size,
                                       trees=veg if veg.get("ok") else None, buildings=buildings, roads=roads,
                                       objets=obj if obj.get("ok") else None, water=bodies,
@@ -1866,7 +1790,6 @@ class Api:
             return {"ok": False, "error": "Aucun projet ouvert"}
         try:
             import base64
-            import numpy as np
             from PIL import Image
             from map2d import generate_map2d
             proj = Path(_session["current_project_path"])
@@ -1899,8 +1822,7 @@ class Api:
             size = int(size)
             out = proj / "outputs" / "generated" / f"carte2d_{size}.png"
             self._log(f"[CARTE2D] Génération {size} px (végétation {'oui' if vegetation else 'non'}, relief {relief_strength:g})…")
-            res = generate_map2d(data_dir, rp["editor_dir"], prefix["tile_prefix"], rp["surfaces"], heights, out,
-                                 grid["grid_w"], grid["num_blk"], size=size, vegetation=bool(vegetation),
+            res = generate_map2d(heights, out, grid["grid_w"], size=size, vegetation=bool(vegetation),
                                  relief_strength=float(relief_strength), trees=trees,
                                  terrain_size_m=grid["grid_w"] * grid["tile_size_m"],
                                  water=self._water_bodies(proj, rp, "[CARTE2D]") if water else None,
@@ -2133,13 +2055,9 @@ class Api:
         if not result.get("ok"):
             return result
 
-        # Utiliser table matériaux en mémoire (chargée depuis .terr)
+        # Liste des surfaces (surfaces.json), vide tant que les masques n'ont pas été exportés
         mat_id_to_name = self._get_materials_table()
-        if not mat_id_to_name:
-            return {"ok": False, "error": "Matériaux non chargés (table vide)"}
-
-        max_id = max(mat_id_to_name.keys())
-        surfaces = [mat_id_to_name.get(i, f"MAT_{i}") for i in range(max_id + 1)]
+        surfaces = [mat_id_to_name.get(i, f"MAT_{i}") for i in range(max(mat_id_to_name) + 1)] if mat_id_to_name else []
 
         return {
             "ok": True,
@@ -2225,35 +2143,16 @@ class Api:
     def diagnostic_scan_zone(self, mask_path: str) -> dict:
         """Scan par zone définie par un masque PNG."""
         try:
-            import io, contextlib
             mask = Path(mask_path)
             if not mask.exists():
                 return {"ok": False, "error": f"Masque introuvable : {mask_path}"}
 
             scan = self._load_scan_v2()
-            if scan.get("ok") and scan["data"].get("origine") == "masques":
-                # voie officielle : blocs du scan global des masques du Workbench
-                from masques_blocs import rapport_zone
-                log = rapport_zone(scan["data"], mask)
-                self._log(f"[DIAGNOSTIC] Scan zone termine : {mask.name} (masques du Workbench)")
-                return {"ok": True, "log": log}
-
-            # Récupérer grille et tile_prefix
-            grid = self._get_tile_grid()
-            if not grid.get("ok"):
-                return {"ok": False, "error": grid["error"]}
-
-            dirs = grid["dirs"]
-
-            # Repli : décodage des tuiles (projet sans masques exportés)
-            from clean_weights import mode_scan_zone
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                mode_scan_zone(mask, Path(dirs["data_dir"]), Path(dirs["editor_dir"]), dirs["surfaces"], grid["grid_w"], grid["num_blk"], grid["tile_prefix"])
-            log = buf.getvalue()
-            if len(log) > 2_000_000:
-                log = "[SORTIE TRONQUÉE]\n" + log[-2_000_000:]
-            self._log(f"[DIAGNOSTIC] Scan zone termine : {mask.name}")
+            if not scan.get("ok"):
+                return {"ok": False, "error": "Lancer d'abord le scan global (masques du Workbench)"}
+            from masques_blocs import rapport_zone
+            log = rapport_zone(scan["data"], mask)
+            self._log(f"[DIAGNOSTIC] Scan zone termine : {mask.name} (masques du Workbench)")
             return {"ok": True, "log": log}
         except Exception as e:
             import traceback
@@ -2589,169 +2488,50 @@ class Api:
         self._log(f"[MATERIAUX] {len(noms)} surfaces lues dans le Workbench (surfaces.json)")
         return len(noms)
 
-    def _load_materials_from_terr(self):
-        """Charge la table des matériaux : surfaces.json écrit d'après le Workbench s'il existe (voie officielle),
-        sinon le .terr du projet. WARNING si erreur, table vide."""
-        from terrain_terr_reader import read_mats_from_terr
-        import json
-        from datetime import datetime
-
-        # Vider table AVANT lecture
+    def _load_materials(self):
+        """Charge la table numéro -> nom des surfaces depuis surfaces.json (écrit d'après le Workbench à l'export des
+        masques ; un ancien surfaces.json tiré du .terr reste lisible). Table vide si le fichier manque."""
         _session["materials_id_to_name"] = {}
         _session["materials_terr_path"] = None
         _session["materials_terr_mtime"] = None
-
         proj_path = _session.get("current_project_path")
         if not proj_path:
             return
-
-        proj = Path(proj_path)
-        wb = self._surfaces_workbench(proj)
-        if wb:
-            f = proj / "surfaces.json"
-            _session["materials_id_to_name"] = wb
-            _session["materials_terr_path"] = str(f)
-            _session["materials_terr_mtime"] = f.stat().st_mtime
-            self._log(f"[MATERIAUX] Chargés depuis surfaces.json (liste du Workbench, {len(wb)} matériaux)")
+        f = Path(proj_path) / "surfaces.json"
+        if not f.exists():
+            self._log("[MATERIAUX] Pas encore de liste des surfaces : exporter les masques du Workbench (onglet Satmap propre)")
             return
-
-        # Résoudre chemins via project_reader
-        terrain_result = project_reader.get_terrain_dirs(proj)
-
-        if not terrain_result.get("ok"):
-            self._log(f"[WARNING] Erreur résolution terrain : {terrain_result.get('error')}")
-            return
-
-        terr_file = terrain_result.get("terr_file")
-        if not terr_file:
-            self._log(f"[WARNING] Aucun .terr trouvé dans {terrain_result.get('terrain_dir')}")
-            return
-
-        terr_path = Path(terr_file)
-
         try:
-            # Lire matériaux depuis .terr
-            entries = read_mats_from_terr(terr_path)
-
-            if len(entries) == 0:
-                self._log(f"[WARNING] .terr retourne 0 matériaux : {terr_path}")
-                return
-
-            # Stocker en session
-            materials_id_to_name = {e["id"]: e["name"] for e in entries}
-            _session["materials_id_to_name"] = materials_id_to_name
-            _session["materials_terr_path"] = str(terr_path)
-            _session["materials_terr_mtime"] = terr_path.stat().st_mtime
-
-            self._log(f"[MATERIAUX] Chargés depuis .terr : {terr_path.name} ({len(entries)} matériaux)")
-
-            # Instantané surfaces.json : comparer + écrire
-            surfaces_json = proj / "surfaces.json"
-            old_materials = {}
-            s = {}
-
-            if surfaces_json.exists():
-                try:
-                    s = json.loads(surfaces_json.read_text(encoding="utf-8"))
-                    old_mats = s.get("materials", {})
-                    # Inverser nom→ID vers ID→nom
-                    old_materials = {int(v): k for k, v in old_mats.items()}
-                except Exception as e:
-                    self._log(f"[WARNING] Erreur lecture ancien surfaces.json : {e}")
-
-            # Comparer
-            changes = self._compare_materials_snapshot(old_materials, materials_id_to_name)
-
-            if changes:
-                self._log(f"[WARNING] Ordre/contenu matériaux modifié dans Workbench - {len(changes)} IDs changés")
-                self._log("[WARNING] Cache scan global à régénérer")
-                for id_, old_name, new_name in changes[:10]:  # Max 10 premiers
-                    self._log(f"  ID {id_:2d} : {old_name} → {new_name}")
-                if len(changes) > 10:
-                    self._log(f"  ... et {len(changes) - 10} autres")
-
-            # Écrire nouveau snapshot (seulement si le contenu change, "generated" exclu)
-            snapshot = {
-                "terr_path": str(terr_path),
-                "terr_size": terr_path.stat().st_size,
-                "generated": datetime.now().isoformat(),
-                "count": len(materials_id_to_name),
-                "materials": {name: id_ for id_, name in materials_id_to_name.items()}
-            }
-            content_keys = ("terr_path", "terr_size", "count", "materials")
-            if any(s.get(k) != snapshot[k] for k in content_keys):
-                surfaces_json.write_text(
-                    json.dumps(snapshot, indent=2, ensure_ascii=False),
-                    encoding="utf-8"
-                )
-                self._log(f"[MATERIAUX] surfaces.json mis à jour : {surfaces_json}")
-
+            s = json.loads(f.read_text(encoding="utf-8"))
+            table = {int(i): n for n, i in s.get("materials", {}).items()}
         except Exception as e:
-            self._log(f"[WARNING] Erreur chargement matériaux : {e}")
-            import traceback
-            self._log(traceback.format_exc()[-500:])
+            self._log(f"[WARNING] surfaces.json illisible : {e}")
+            return
+        _session["materials_id_to_name"] = table
+        _session["materials_terr_path"] = str(f)
+        _session["materials_terr_mtime"] = f.stat().st_mtime
+        origine = "liste du Workbench" if s.get("source") == "workbench" else "ancienne liste, à réexporter"
+        self._log(f"[MATERIAUX] Chargés depuis surfaces.json ({origine}, {len(table)} matériaux)")
 
     def _get_materials_table(self) -> dict:
-        """
-        Point d'accès unique à la table matériaux.
-        Vérifie la validité du cache (chemin .terr + mtime) et recharge si nécessaire.
-        """
+        """Point d'accès unique à la table des matériaux, relue quand surfaces.json change."""
         proj_path = _session.get("current_project_path")
         if not proj_path:
             return {}
-
-        proj = Path(proj_path)
-
-        if self._surfaces_workbench(proj) is not None:
-            # liste du Workbench : relue seulement si surfaces.json a changé
-            terr_path = proj / "surfaces.json"
-        else:
-            # Obtenir chemin .terr de la même façon que _load_materials_from_terr()
-            terrain_result = project_reader.get_terrain_dirs(proj)
-            if not terrain_result.get("ok"):
-                return {}
-
-            terr_file = terrain_result.get("terr_file")
-            if not terr_file:
-                return {}
-
-            terr_path = Path(terr_file)
-        terr_path_str = str(terr_path)
-
-        # Vérifier validité du cache
-        cached_path = _session.get("materials_terr_path")
-        cached_mtime = _session.get("materials_terr_mtime")
-
-        reload_needed = False
-        log_modified = False
-
-        if not cached_path or cached_path != terr_path_str:
-            # Pas de cache ou changement de projet
-            reload_needed = True
-            log_modified = False
-        else:
-            # Même chemin : vérifier mtime
-            try:
-                current_mtime = terr_path.stat().st_mtime
-                if cached_mtime is None or current_mtime != cached_mtime:
-                    reload_needed = True
-                    log_modified = True
-            except (OSError, FileNotFoundError):
-                reload_needed = True
-                log_modified = False
-
-        if reload_needed:
-            if log_modified:
-                self._log(f"[INFO] .terr modifié depuis le dernier chargement, relecture : {terr_path_str}")
-            self._load_materials_from_terr()
-
+        f = Path(proj_path) / "surfaces.json"
+        try:
+            mtime = f.stat().st_mtime
+        except OSError:
+            mtime = None
+        if _session.get("materials_terr_path") != str(f) or _session.get("materials_terr_mtime") != mtime:
+            self._load_materials()
         return _session.get("materials_id_to_name", {})
 
     def _load_project_internal(self, path: str, data: dict):
         _session["current_project_path"] = path
         _session["current_project"] = data
         # Charger matériaux depuis .terr
-        self._load_materials_from_terr()
+        self._load_materials()
         # Détecter et logger grille projet
         grid = self._get_project_grid()
         if grid.get("ok"):

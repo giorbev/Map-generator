@@ -7,15 +7,15 @@ Vue satellite dessinée par-dessus la satmap du projet (prototype validé par Jo
 
   sol        satmap la plus fine du projet (champs compris), tons moyens légèrement éclaircis
   eau        mer, lacs et rivières à la couleur de la mer du jeu (fond_topo.colorer_eau)
-  routes     chaussées du .topo (bloc ROAD, LOD 0 : quadrilatères à la vraie largeur), revêtement d'après
-             le générateur de route des .layer le plus proche : asphalte gris foncé, béton (pavés compris)
-             gris clair, terre beige ; terre dessinée d'abord, asphalte par-dessus
+  routes     courbe et largeur de chaque route exportées par le Workbench (carte_workbench.py), revêtement
+             d'après la famille du générateur : asphalte gris foncé, béton (pavés compris) gris clair, terre beige ;
+             terre dessinée d'abord, asphalte par-dessus
   quais      objets de port des .layer (layer_port, quais.py) vus d'avion : l'eau sous les quais rendue à la
              terre, dalles et murs de quai en béton gris clair, escaliers et cales plus clairs, digues en blocs
              gris-brun, pontons en bois ; berges bétonnées (murs de soutènement au bord de l'eau) en liseré béton
   arbres     un arbre par arbre des .layer : ombre portée au sud-est puis couronne éclairée au nord-ouest
              (conifère, feuillu, buisson = petit arbre), taille et teinte légèrement variées
-  toits      emprises des bâtiments du .topo (classes 0 et 1 du bloc BULD, sans les murs) : maisons en
+  toits      rectangles des bâtiments exportés par le Workbench (carte_workbench.py, sans murs ni ponts) : maisons en
              rouge, bâtiments industriels en gris (catégorie du prefab le plus proche dans les .layer, à
              défaut plus de 300 m² = industriel), deux pans clair / sombre, faîtage, ombre portée
              (hauteur fixe de 6 m)
@@ -24,7 +24,6 @@ Rendu par tuiles en double résolution puis réduit (une couronne de 2 à 4 px r
 le hasard est tiré une fois pour toute la carte, les tuiles se raccordent sans couture.
 """
 
-import struct
 import time
 from pathlib import Path
 
@@ -52,59 +51,6 @@ def find_satmap_fine(satmap_dir):
     """Satmap propre du projet, à la résolution native du monde (même choix que fond_topo.find_satmap)."""
     from fond_topo import find_satmap
     return find_satmap(satmap_dir)
-
-
-def read_topo_roads(path, lod=0) -> list:
-    """Routes du bloc ROAD du .topo au niveau de détail lod : [(classe, quads (k, 4, 2))], coordonnées fichier."""
-    d = Path(path).read_bytes()
-    u = lambda o: struct.unpack_from("<I", d, o)[0]
-    o, blocks = 20, {}
-    while o < len(d) - 8:
-        blocks[d[o:o + 4]] = o + 20
-        o = u(o + 12)
-    if b"ROAD" not in blocks:
-        return []
-    o = blocks[b"ROAD"] + 32                # 8 compteurs par classe
-    nlod = u(o)
-    o += 4
-    out = []
-    for L in range(nlod):
-        nr = u(o)
-        o += 4
-        for _ in range(nr):
-            cls, n = d[o], u(o + 1)
-            if L == lod:
-                out.append((cls, np.frombuffer(d, "<f4", 2 * n, o + 5).reshape(-1, 4, 2).astype(np.float64)))
-            o += 5 + 8 * n
-            o += 4 + 4 * u(o)               # routes connectées
-        if L == lod:
-            break
-    return out
-
-
-def _revetements(roads, objets, side):
-    """Revêtement de chaque route du .topo : vote des points de route des .layer à moins de 15 m."""
-    from scipy.spatial import cKDTree
-    defaut = lambda cls: 0 if cls <= 2 else 2
-    if objets is None or not len(objets["route_type"]):
-        return [defaut(c) for c, _ in roads]
-    pts, typ = [], []
-    xz, off = objets["route_xz"].astype(np.float64), objets["route_off"]
-    for i, t in enumerate(objets["route_type"]):
-        pl = xz[off[i]:off[i + 1]]
-        for a, b in zip(pl[:-1], pl[1:]):
-            k = max(1, int(np.linalg.norm(b - a) / 2))
-            pts.append(a + (b - a) * np.linspace(0, 1, k + 1)[:, None])
-            typ += [int(t)] * (k + 1)
-    pts = np.concatenate(pts)
-    pts[:, 1] = side - pts[:, 1]            # z monde → coordonnée fichier du .topo
-    arbre, typ = cKDTree(pts), np.asarray(typ)
-    rev = []
-    for cls, q in roads:
-        dist, idx = arbre.query(q.mean(1), distance_upper_bound=15)
-        ok = np.isfinite(dist)
-        rev.append(int(np.bincount(typ[idx[ok]], minlength=3).argmax()) if ok.any() else defaut(cls))
-    return rev
 
 
 def _categories(buildings, objets, side):
@@ -135,8 +81,9 @@ def generate_fond_realiste(satmap_path, heights, output_path, terrain_size_m, si
                            revetements=None) -> dict:
     """Écrit le fond « satellite réaliste » (PNG RGB, nord en haut, taille multiple de 4).
 
-    trees : {"x", "z", "kind"} de layer_vegetation.load_vegetation ou None ; buildings : polygones de
-    fond_militaire.read_topo_buildings ou None ; roads : read_topo_roads ou None ; objets : layer_objets.load_objets
+    trees : {"x", "z", "kind"} de layer_vegetation.load_vegetation ou None ; buildings : rectangles de
+    carte_workbench.lire_carte ou None ; roads : routes de carte_workbench.lire_carte ou None ; revetements : leur
+    revêtement (0 asphalte, 1 béton, 2 terre) ; objets : layer_objets.load_objets
     ou None ; water : water_layers.load_water()["bodies"] ou None ; port : layer_port.load_port ou None.
     Renvoie {"ok", "path", "size", "arbres", "maisons", "industriels", "routes" [asphalte, béton, terre], "port",
     "sea_pct", "water_ha", "seconds"}.
@@ -177,8 +124,8 @@ def generate_fond_realiste(satmap_path, heights, output_path, terrain_size_m, si
 
     # Routes : quads en pixels de sortie, revêtement, ordre terre → béton → asphalte
     roads = roads or []
-    # revêtements : donnés par l'export du Workbench (famille du générateur), sinon vote des routes des .layer
-    rev = list(revetements) if revetements is not None else (_revetements(roads, objets, side) if roads else [])
+    # revêtements : donnés par l'export du Workbench (famille du générateur de chaque route)
+    rev = list(revetements) if revetements is not None else [0] * len(roads)
     nb_routes = [rev.count(k) for k in range(3)]
     ordre = {2: 0, 1: 1, 0: 2}
     rq = [(q / px, rev[i]) for i, (_, q) in sorted(enumerate(roads), key=lambda e: ordre[rev[e[0]]])]

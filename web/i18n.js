@@ -466,7 +466,7 @@
     "diag.csv.done.search": { EN: "CSV: {n} blocks (search) → {path}", FR: "CSV : {n} blocs (recherche) → {path}" },
     "diag.csv.open": { EN: "📂 Show file", FR: "📂 Afficher le fichier" },
     "diag.inspect.title": { EN: "Inspect a tile", FR: "Inspecter une tuile" },
-    "diag.inspect.desc": { EN: "Inspect: textured render with the coverage of each slot (red under 1%). Weights: average weight (0-31) of each slot. Validate: consistency of the .ttile and _layer files.", FR: "Inspect : rendu texturé avec la couverture de chaque slot (rouge sous 1 %). Weights : poids moyen (0-31) de chaque slot. Validate : cohérence des fichiers .ttile et _layer." },
+    "diag.inspect.desc": { EN: "Inspect: render in the clean satmap colours with the coverage of each surface (red under 1%). Weights: average weight (0-31) of each surface. Read from the Workbench masks (run the global scan first).", FR: "Inspect : rendu aux couleurs de la satmap propre avec la couverture de chaque surface (rouge sous 1 %). Weights : poids moyen (0-31) de chaque surface. Lu dans les masques du Workbench (lancer d'abord le scan global)." },
     "diag.run": { EN: "▶ Run", FR: "▶ Lancer" },
     "diag.inspect.bad": { EN: "Invalid coordinates", FR: "Coordonnées invalides" },
     "diag.inspect.running": { EN: "Tile {tx},{ty} — {mode}...", FR: "Tuile {tx},{ty} — {mode}..." },

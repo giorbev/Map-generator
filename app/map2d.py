@@ -2,19 +2,17 @@
 """
 map2d.py — Carte 2D du terrain dans l'esprit de la carte du jeu (relief ombré, mer, végétation)
 
-Sources :
-  relief      normales calculées depuis les altitudes du terrain Workbench (retouches comprises, routes
-              aplanies) : corrélation 0,997 à 0,999 avec les cartes de normales des tuiles (vérifié sur ZBK le
-              01/12/2026) ; à défaut d'altitudes, cartes de normales des tuiles (<.Data>/<préfixe>N_normal.edds)
-  mer         altitude < 0 (tableau fourni par l'appelant : altitudes du terrain Workbench lues dans
-              les .bterr, bterr_reader.py, ou à défaut heightmap du projet)
+Sources (aucun fichier du terrain décodé depuis le 01/12/2026) :
+  relief      normales calculées depuis les altitudes (exportées par le Workbench, retouches comprises, ou
+              heightmap du projet) : corrélation 0,997 à 0,999 avec les cartes de normales des tuiles (vérifié
+              sur ZBK le 01/12/2026)
+  mer         altitude < 0, plus les lacs et rivières des .layer
   végétation  de préférence les arbres et buissons des .layer du monde (layer_vegetation.py :
               position de chaque arbre, placé à la main ou produit par un générateur de forêt) ;
-              à défaut, poids des textures de forêt peintes, semés en points : masques exportés par le
-              Workbench (masques_blocs.poids_par_classe), sinon tuiles décodées (_layer.dds + .ttile)
+              à défaut, poids des textures de forêt peintes, semés en points, d'après les masques exportés par
+              le Workbench (masques_blocs.poids_par_classe)
 
-Orientation : les tuiles sont placées d'après leurs coordonnées LRS2 puis l'image est retournée
-verticalement (nord en haut), comme pour la satmap.
+Orientation : nord en haut, comme la satmap.
 """
 
 import time
@@ -23,10 +21,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 
-from edds_decoder import decode_edds_color
-from layer_dds_reader import read_layer_dds, extract_all_weights
 from layer_vegetation import BUSH, CONIFER, DECIDUOUS
-from lrs2_parser import get_tile_coords_from_ttile, load_lrs2_from_ttile
 
 # Couleurs (proches de la carte générée par Workbench)
 SEA_COLOR = (15, 32, 32)
@@ -58,31 +53,6 @@ def vegetation_kind(material_name: str):
     return "coniferous" if ("coniferous" in n or "pine" in n) else "deciduous"
 
 
-def _tile_forest(layer_path: Path, ttile_path: Path, grid_w: int, num_blk: int, kinds: dict):
-    """Poids de forêt d'une tuile par type : {kind: (512, 512) float32} ou None."""
-    layer = read_layer_dds(layer_path) if layer_path.exists() else None
-    blocks = load_lrs2_from_ttile(ttile_path, grid_w, num_blk) if layer is not None else None
-    if layer is None or not blocks:
-        return None
-    weights = extract_all_weights(layer)
-    size = layer.shape[0]
-    bs = size // num_blk
-    out = {}
-    for (bx, by), ids in blocks.items():
-        raw = weights[by * bs:(by + 1) * bs, bx * bs:(bx + 1) * bs]
-        for k, mat_id in enumerate(ids[:7]):
-            kind = kinds.get(mat_id)
-            if kind is None:
-                continue
-            if raw.shape[2] == 6:
-                w = np.clip(1.0 - raw.sum(axis=-1), 0, 1) if k == 0 else raw[..., k - 1]
-            else:
-                w = raw[..., k]
-            dest = out.setdefault(kind, np.zeros((size, size), np.float32))
-            dest[by * bs:(by + 1) * bs, bx * bs:(bx + 1) * bs] += w
-    return out
-
-
 def _normales_hauteurs(heights, size: int, side_m: float):
     """Composantes X (est) et Y (nord) de la normale du terrain (size x size, nord en haut), depuis les altitudes
     (nord en haut) ramenées à size px : même convention que les cartes de normales des tuiles."""
@@ -94,87 +64,43 @@ def _normales_hauteurs(heights, size: int, side_m: float):
     return (-gx * nz).astype(np.float32), (gy * nz).astype(np.float32)
 
 
-def generate_map2d(data_dir, editor_dir, tile_prefix: str, surfaces: list, heights, output_path,
-                   grid_w: int, num_blk: int, size: int = 8192, vegetation: bool = True,
+def generate_map2d(heights, output_path, grid_w: int, size: int = 8192, vegetation: bool = True,
                    relief_strength: float = 1.0, seed: int = 0, trees=None, terrain_size_m: float = None,
                    water=None, log=print, masques=None) -> dict:
-    """Écrit la carte 2D (PNG RGB, size × size) et retourne {"ok", "path", "size", "tiles", "seconds",
+    """Écrit la carte 2D (PNG RGB, size × size) et retourne {"ok", "path", "size", "seconds",
     "vegetation_source" ("layers", "textures" ou None)}.
 
-    heights : altitudes de la heightmap du projet (2D, nord en haut) pour la mer, ou None (pas de mer).
+    heights : altitudes (2D, nord en haut) pour le relief et la mer, ou None (relief plat, pas de mer).
     trees : {"x", "z", "kind"} de layer_vegetation.load_vegetation (coordonnées monde en mètres) ;
-            None = végétation tirée des textures de forêt. terrain_size_m : côté du terrain (requis avec trees).
+            None = végétation tirée des textures de forêt peintes. terrain_size_m : côté du terrain (requis).
     water : lacs et rivières (water_layers.load_water()["bodies"]), dessinés comme la mer (eau calculée
             comme en jeu, besoin de heights et terrain_size_m) ; None = mer seule.
     relief_strength : 1.0 = ombrage de la carte du jeu ; 0 = pas de relief ; plus haut = pentes plus sombres.
-    masques : dossier des masques exportés par le Workbench (forêts peintes) ou None (tuiles décodées).
-    Relief : normales calculées depuis heights si heights et terrain_size_m sont donnés, sinon normales des tuiles.
+    masques : dossier des masques exportés par le Workbench (forêts peintes) ou None (pas de forêts peintes).
     """
     t0 = time.time()
-    data_dir, editor_dir = Path(data_dir), Path(editor_dir)
     px = size // grid_w
     if px < 8:
         return {"ok": False, "error": f"Résolution trop faible pour {grid_w} tuiles : {size} px"}
     size = px * grid_w
-    kinds = {i: vegetation_kind(Path(str(s)).stem) for i, s in enumerate(surfaces)}
-    kinds = {i: k for i, k in kinds.items() if k}
-
-    nx = np.zeros((size, size), np.float32)
-    ny = np.zeros((size, size), np.float32)
     use_trees = bool(vegetation and trees is not None and terrain_size_m)
-    veg = {k: np.zeros((size, size), np.uint8) for k in VEG_COLORS} if vegetation and not use_trees else {}
-    placed = 0
-    relief_h = heights is not None and bool(terrain_size_m)
-    veg_tuiles = bool(veg) and masques is None
-    # tuiles décodées seulement pour ce que les sources officielles ne donnent pas
-    ttiles = sorted(data_dir.glob(f"{tile_prefix}*.ttile")) if (not relief_h or veg_tuiles) else []
-    log(f"[CARTE2D] {size} px ({px} px par tuile), végétation {'oui' if vegetation else 'non'}"
-        + (f", {len(ttiles)} tuiles décodées" if ttiles else ""))
-    for ttile in ttiles:
-        try:
-            tid = int(ttile.stem[len(tile_prefix):])
-        except ValueError:
-            continue
-        coords = get_tile_coords_from_ttile(ttile, grid_w, num_blk)
-        if not coords:
-            log(f"[CARTE2D] Tuile {tid} sans coordonnées, ignorée")
-            continue
-        tx, ty = coords
-        y0, x0 = ty * px, tx * px
-        if not (0 <= x0 <= size - px and 0 <= y0 <= size - px):
-            continue
-        normal = None if relief_h else decode_edds_color(data_dir / f"{tile_prefix}{tid}_normal.edds")
-        if relief_h:
-            pass
-        elif normal is None:
-            log(f"[CARTE2D] Normales illisibles pour la tuile {tid} (relief plat)")
-        else:
-            a = np.asarray(normal.resize((px, px), Image.BILINEAR), dtype=np.float32)
-            # Normale compressée sur deux canaux : X dans l'alpha, Y (nord) dans le vert
-            nx[y0:y0 + px, x0:x0 + px] = (a[..., 3] - 127.5) / 127.5
-            ny[y0:y0 + px, x0:x0 + px] = (a[..., 1] - 127.5) / 127.5
-            placed += 1
-        if veg_tuiles:
-            forest = _tile_forest(editor_dir / f"{tile_prefix}{tid}_layer.dds", ttile, grid_w, num_blk, kinds)
-            for kind, w in (forest or {}).items():
-                img = Image.fromarray(np.clip(w, 0, 1) * 255).convert("L").resize((px, px), Image.BILINEAR)
-                veg[kind][y0:y0 + px, x0:x0 + px] = np.asarray(img)
-    if ttiles:
-        log(f"[CARTE2D] Tuiles assemblées : {placed} ({time.time() - t0:.0f} s)")
-
-    # Nord en haut (comme la satmap) : retournement vertical ; l'axe Y de la normale suit
-    nx = np.flip(nx, 0)
-    ny = np.flip(ny, 0)
-    veg = {k: np.flip(v, 0) for k, v in veg.items()}
-    if relief_h:
+    log(f"[CARTE2D] {size} px, végétation {'oui' if vegetation else 'non'}")
+    if heights is not None and terrain_size_m:
         nx, ny = _normales_hauteurs(heights, size, float(terrain_size_m))
-        placed = grid_w * grid_w
         log(f"[CARTE2D] Relief calculé depuis les altitudes ({time.time() - t0:.0f} s)")
-    if veg and masques is not None:
-        from masques_blocs import poids_par_classe
-        w = poids_par_classe(masques, size, vegetation_kind)
-        veg = {k: (w[k] * 255).astype(np.uint8) if k in w else v for k, v in veg.items()}
-        log(f"[CARTE2D] Forêts peintes lues dans les masques du Workbench ({Path(masques).name})")
+    else:
+        nx = np.zeros((size, size), np.float32)
+        ny = np.zeros((size, size), np.float32)
+        log("[CARTE2D] Pas d'altitudes : relief plat")
+    veg = {}
+    if vegetation and not use_trees:
+        if masques is not None:
+            from masques_blocs import poids_par_classe
+            w = poids_par_classe(masques, size, vegetation_kind)
+            veg = {k: (w[k] * 255).astype(np.uint8) for k in VEG_COLORS if k in w}
+            log(f"[CARTE2D] Forêts peintes lues dans les masques du Workbench ({Path(masques).name})")
+        else:
+            log("[CARTE2D] Ni arbres dans les .layer ni masques du Workbench : pas de végétation")
 
     # Arbres des .layer : un masque par type, déjà dans l'orientation finale (nord en haut). À partir de
     # 8192 px un arbre est une croix de 5 px (houppier), un buisson un point
@@ -267,5 +193,5 @@ def generate_map2d(data_dir, editor_dir, tile_prefix: str, surfaces: list, heigh
     seconds = round(time.time() - t0, 1)
     log(f"[CARTE2D] Écrite : {output_path} ({seconds} s)")
     source = ("layers" if use_trees else "textures") if vegetation else None
-    return {"ok": True, "path": str(output_path), "size": size, "tiles": placed, "seconds": seconds,
+    return {"ok": True, "path": str(output_path), "size": size, "seconds": seconds,
             "vegetation_source": source, "water_ha": water_ha}

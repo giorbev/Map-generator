@@ -172,14 +172,13 @@ body{background:var(--bg-0);min-height:100vh;font-family:var(--font-body);color:
   <!-- ── 2. INSPECT TUILE ── -->
   <div class="tab-panel" id="panel-inspect">
     <div class="section-title" data-i18n="diag.inspect.title">Inspect a tile</div>
-    <div class="info-box" data-i18n="diag.inspect.desc">Inspect: textured render with coverage of each slot. Weights: average weight (0-31) of each slot. Validate: consistency of the .ttile and _layer files.</div>
+    <div class="info-box" data-i18n="diag.inspect.desc">Inspect: render in the clean satmap colours with the coverage of each surface. Weights: average weight (0-31) of each surface. Read from the Workbench masks (global scan first).</div>
     <div class="row" style="align-items:flex-end">
       <div class="field"><label id="lbl-tx">TX</label><input type="number" id="ins-tx" min="0" value="0"></div>
       <div class="field"><label id="lbl-ty">TY</label><input type="number" id="ins-ty" min="0" value="0"></div>
       <div class="radio-group" style="margin-bottom:8px">
         <label class="radio-opt"><input type="radio" name="ins-mode" value="inspect" checked> <span>Inspect</span></label>
         <label class="radio-opt"><input type="radio" name="ins-mode" value="weights"> <span>Weights</span></label>
-        <label class="radio-opt"><input type="radio" name="ins-mode" value="validate"> <span>Validate</span></label>
       </div>
       <button class="btn-primary" id="btn-inspect" onclick="runInspect()" data-i18n="diag.run">▶ Run</button>
     </div>

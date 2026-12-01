@@ -23,6 +23,7 @@ import numpy as np
 from PIL import Image
 
 POIDS_MAX = 31
+SCAN_FORMAT_VERSION = 2          # format de qtre_scan.json (lu par le Tile Diagnostic)
 
 
 def geometrie(cote: int, grid_w: int, tile_px: int, num_blk: int) -> dict:

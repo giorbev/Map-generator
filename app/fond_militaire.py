@@ -7,9 +7,9 @@ ce qu'il ne sait pas faire, les aplats et le relief. Charte originale inspirée 
 jeu sur deux cartes le 05/11/2026, import en Color Space = ToSRGB) :
 
   papier    terrain découvert, crème, relief estompé discret (lumière nord-ouest)
-  champs    poids des textures Crop_Field peintes dans les tuiles, aplat léger et limite de parcelle
+  champs    poids des textures Crop_Field peintes (masques exportés par le Workbench), aplat léger et limite
   forêts    arbres des .layer (au moins un arbre pour 60 m² sur 15 m : ni haies ni arbres isolés)
-            + textures de forêt peintes, liseré de lisière ; 3 verts selon la densité (arbres pour 100 m²
+            + textures de forêt peintes (masques du Workbench), liseré de lisière ; 3 verts selon la densité (arbres pour 100 m²
             sur 30 m) : clairsemé < 2, moyen 2 à 3, dense > 3 (textures peintes sans arbres : moyen)
   contours  zones lissées (forêts et champs sur 4 m, eau sur 1,5 m), aplat et trait fin anticrénelés
             (distance au contour = écart au seuil / pente du masque lissé)
@@ -29,16 +29,12 @@ jeu sur deux cartes le 05/11/2026, import en Color Space = ToSRGB) :
             de même que les flaques de moins de 200 m² à moins de 12 m d'un quai
 """
 
-import re
-import struct
 import time
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from layer_dds_reader import read_layer_dds, extract_all_weights
-from lrs2_parser import get_tile_coords_from_ttile, load_lrs2_from_ttile
 
 PAPIER = (244, 238, 220)
 CHAMP = (238, 230, 186)
@@ -52,54 +48,12 @@ EAU = (160, 200, 222)
 EAU_BORD = (70, 130, 175)
 OMBRE = 0.18                  # force de l'estompage du relief
 ARBRES_PAR_M2 = 1 / 60.0      # densité minimale d'une forêt
-BT_BATIMENTS = (0, 1)                       # EMapBuildingType : BT_BUILDING, BT_CASTLE_BUILDING (2 et 3 = murs)
 QUAI = (212, 210, 204)
 QUAI_TRAIT = (30, 30, 30)
 ESCALIER = (232, 230, 224)
 DIGUE = (165, 160, 150)
 BOIS = (178, 148, 108)
 BOIS_BORD = (110, 85, 55)
-
-
-def find_topo(world_dir):
-    """Chemin du .topo du monde : « Map Geometry Data » de SCR_MapEntity (default.layer), sinon le plus récent."""
-    world_dir = Path(world_dir)
-    root = world_dir
-    while root.parent != root and not (root / "addon.gproj").is_file():
-        root = root.parent
-    if not (root / "addon.gproj").is_file():
-        root = world_dir
-    rx = re.compile(r'"Map Geometry Data"\s+"\{[0-9A-Fa-f]+\}([^"]+)"')
-    for f in sorted(world_dir.rglob("default.layer")):
-        m = rx.search(f.read_text(encoding="utf-8", errors="ignore"))
-        if m and (root / m.group(1)).is_file():
-            return root / m.group(1)
-    topos = list(root.rglob("*.topo"))
-    return max(topos, key=lambda p: p.stat().st_mtime) if topos else None
-
-
-def read_topo_buildings(path) -> list:
-    """Emprises des bâtiments du .topo : liste de tableaux (n, 2) en coordonnées fichier (x, 16384 ou 8192 - z)."""
-    d = Path(path).read_bytes()
-    u = lambda o: struct.unpack_from("<I", d, o)[0]
-    o, blocks = 20, {}
-    while o < len(d) - 8:
-        blocks[d[o:o + 4]] = o + 20
-        o = u(o + 12)
-    o = blocks[b"BULD"]
-    nc = u(o)
-    o += 4
-    out = []
-    for c in range(nc):
-        npg = u(o)
-        o += 4
-        for _ in range(npg):
-            n = u(o)
-            if c in BT_BATIMENTS:
-                out.append(np.frombuffer(d, "<f4", 2 * n, o + 4).reshape(-1, 2))
-            o += 4 + 8 * n
-        o += 4 + 20 * u(o)      # points isolés de la classe
-    return out
 
 
 def _est_foret(nom) -> bool:
@@ -118,39 +72,6 @@ def _poids_masques(dossier, size):
     w = poids_par_classe(dossier, size, lambda n: "f" if _est_foret(n) else ("c" if _est_champ(n) else None))
     vide = np.zeros((size, size), np.float32)
     return w.get("f", vide), w.get("c", vide)
-
-
-def _painted_weights(data_dir, editor_dir, prefix, surfaces, grid_w, num_blk, size):
-    """Poids (size x size, nord en haut) des textures de forêt et de culture peintes dans les tuiles."""
-    ids_f = {i for i, s in enumerate(surfaces) if _est_foret(s)}
-    ids_c = {i for i, s in enumerate(surfaces) if _est_champ(s)}
-    w_f, w_c = np.zeros((size, size), np.float32), np.zeros((size, size), np.float32)
-    for tt in Path(data_dir).glob(f"{prefix}*.ttile"):
-        tid = tt.stem[len(prefix):]
-        if not tid.isdigit():
-            continue
-        lay_path = Path(editor_dir) / f"{prefix}{tid}_layer.dds"
-        lay = read_layer_dds(lay_path) if lay_path.exists() else None
-        c = get_tile_coords_from_ttile(tt, grid_w, num_blk) if lay is not None else None
-        blocks = load_lrs2_from_ttile(tt, grid_w, num_blk) if c else None
-        if not blocks:
-            continue
-        wts = extract_all_weights(lay)
-        bs = lay.shape[0] // num_blk
-        acc_f, acc_c = np.zeros(lay.shape[:2], np.float32), np.zeros(lay.shape[:2], np.float32)
-        for (bx, by), ids in blocks.items():
-            raw = wts[by * bs:(by + 1) * bs, bx * bs:(bx + 1) * bs]
-            for k, m in enumerate(ids[:7]):
-                dest = acc_f if m in ids_f else (acc_c if m in ids_c else None)
-                if dest is None:
-                    continue
-                w = (np.clip(1 - raw.sum(-1), 0, 1) if k == 0 else raw[..., k - 1]) if raw.shape[2] == 6 else raw[..., k]
-                dest[by * bs:(by + 1) * bs, bx * bs:(bx + 1) * bs] += w
-        tx, ty = c
-        x0, x1, y0, y1 = tx * size // grid_w, (tx + 1) * size // grid_w, ty * size // grid_w, (ty + 1) * size // grid_w
-        w_f[y0:y1, x0:x1] = cv2.resize(np.clip(acc_f, 0, 1), (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)
-        w_c[y0:y1, x0:x1] = cv2.resize(np.clip(acc_c, 0, 1), (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)
-    return np.flip(w_f, 0), np.flip(w_c, 0)
 
 
 def _poser(img, b, couleur, bord=None, ep=0.9):
@@ -260,16 +181,15 @@ def _dessiner_port(img, polys, genres, eau, px):
             cv2.circle(img, pt(q.mean(0)), int(round(r * 16)), QUAI_TRAIT, -1, cv2.LINE_AA, shift=4)
 
 
-def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, data_dir=None, editor_dir=None,
-                            tile_prefix="", surfaces=(), grid_w=32, num_blk=4, trees=None,
+def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, trees=None,
                             water=None, port=None, talus=0, legende=False,
                             lang="FR", log=print, masques=None) -> dict:
     """Écrit le fond de carte militaire (PNG RGB, nord en haut, taille multiple de 4).
 
     heights : altitudes (nord en haut) ; trees : {"x", "z", "kind"} de layer_vegetation.load_vegetation ou None ;
     water : water_layers.load_water()["bodies"] ou None.
-    masques : dossier des masques exportés par le Workbench (forêts et champs peints, voie officielle) ; None = poids
-    décodés des tuiles (.ttile, _layer.dds), en attendant que chaque projet ait ses masques.
+    masques : dossier des masques exportés par le Workbench (forêts et champs peints) ; None = ni champs ni forêts
+    peintes (forêts tirées des seuls arbres des .layer).
     port : layer_port.load_port (objets de port des .layer) ou None ;
     talus : seuil de pente en degrés de l'ombrage des pentes fortes (talus.py), 0 = sans ;
     legende : cartouche de légende (legende.py, langue lang) incrusté dans le coin le plus couvert de mer, largeur
@@ -299,7 +219,8 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
         w_f, w_c = _poids_masques(masques, size)
         log(f"[TOPO] Forêts et champs peints lus dans les masques du Workbench ({Path(masques).name})")
     else:
-        w_f, w_c = _painted_weights(data_dir, editor_dir, tile_prefix, surfaces, grid_w, num_blk, size)
+        w_f = w_c = np.zeros((size, size), np.float32)
+        log("[TOPO] Pas de masques du Workbench (onglet Satmap propre, export des masques) : ni champs ni forêts peintes")
 
     # Champs : aplat et limite fine, contour lissé sur 4 m
     champ = zones(w_c > 0.5, 4, 0.5)

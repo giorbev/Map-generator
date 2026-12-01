@@ -39,12 +39,11 @@ web/ (HTML/CSS/JS)  ──window.pywebview.api.xxx()──►  main.py (classe A
                                                         │
           ┌─────────────────────┬───────────────────────┼──────────────────────┬────────────────────┐
           ▼                     ▼                       ▼                      ▼                    ▼
-   project_reader.py     satmap_v2_textured_v2.py   pipeline_v5.py      clean_weights.py     terrain_analysis.py
-   (lecture projet)      (satmap)                   (masques)           (scan, inspect)      hypsometric_colormap.py
+   project_reader.py     satmap_propre.py           biomes_climat.py    masques_blocs.py     terrain_analysis.py
+   (lecture projet)      (satmap)                   (masques)           (diagnostic)         hypsometric_colormap.py
                                │                                              │
-                 lecteurs de formats Enfusion :                       tile_inspector.py
-                 lrs2_parser, layer_dds_reader, edds_decoder,         (scan global Inspection)
-                 terrain_terr_reader, reforger_emat_parser
+                 API réseau du Workbench (workbench_net.py, carte_workbench.py) : masques, altitudes,
+                 liste des surfaces, routes et bâtiments — aucun fichier du terrain décodé (01/12/2026)
 ```
 
 - **Interface** : PyWebView (fenêtre native), HTML/CSS/JS pur dans `web/`, i18n FR/EN (`i18n.js`, langue par défaut EN, choix mémorisé dans le navigateur).
@@ -61,16 +60,15 @@ Lancement en dev : `python app/main.py`. En dev, `main.py` (`_APP_DIR`, `_RUNTIM
 | `main.py` | Point d'entrée, classe `Api` exposée à l'interface |
 | `project_archive.py` | Sauvegarde d'un projet en `.mgp.zip` (14a) : `export_project` (réglages, entrées pointées dans `project.json`, `textures/`, `outputs/` au choix, `manifest.json`), `collect_project_files`, `default_archive_name` ; import (14b) : `read_manifest` (vérification et aperçu), `import_project` |
 | `data_location.py` | Dossier des données de l'exe (03/11) : `resolve_data_dir` (ordre : `MGP_DATA_DIR`, `%APPDATA%\MapGeneratorPro\location.json`, ancien `<profil>\Documents\MapGeneratorPro` s'il existe, vrai Documents de Windows par `SHGetKnownFolderPath`), `copy_data_dir` (copie vers `<choix>\MapGeneratorPro`, `.tmp` puis renommage, ancien dossier conservé, `last_project_path` réécrit, données existantes reprises sans copie), `save_location` ; utilisé par `catalog_config` en mode exe seulement |
-| `map2d.py` | Carte 2D dans l'esprit de la carte du jeu (15a) : `generate_map2d` — relief ombré depuis les normales des tuiles Workbench (`<préfixe>N_normal.edds`, X dans l'alpha, Y dans le vert), mer (altitude < 0 de la heightmap du projet), végétation semée en points selon le poids des textures de forêt (`vegetation_kind` : feuillus / conifères), rendu par bandes de 1 024 lignes |
-| `bterr_reader.py` | Altitudes du terrain Workbench (15c) : `read_bterr` (IFF `FORM … EDTR`, bloc `DATA` = n × n float32 en mètres, n = 129), `load_workbench_heights` (assemblage par coordonnées LRS2, bords partagés, retournement vertical, `None` au-delà de 1 % de tuiles manquantes) |
+| `map2d.py` | Carte 2D dans l'esprit de la carte du jeu (15a) : `generate_map2d` — relief ombré depuis les normales calculées sur les altitudes, mer (altitude < 0), végétation : arbres des `.layer`, sinon textures de forêt des masques du Workbench semées en points (`vegetation_kind` : feuillus / conifères), rendu par bandes de 1 024 lignes |
 | `project_reader.py` | **Seule** lecture des données d'un projet (voir §3) |
 | `catalog_config.py` | Chemins des textures : dossier modèle global (`TEXTURES_USER_DIR`) et textures du projet (`<projet>/textures/` : `get_catalog_path(projet)`, `get_emat_dir`, `get_middles_dir`, `ensure_project_textures` qui copie le modèle si le projet n'a pas de `textures/`) |
 | ~~`satmap_v2_textured_v2.py`, `satmap_verifiers.py`, `reforger_emat_parser.py`, `generate_catalog.py`, `textures_sync.py`~~ | Satmap V2 et onglet Textures, retirés le 30/11/2026 (archive `_archives/code/2026-11-30_retrait_satmap_v2/` ; restent dans la release 8.4.0) |
 | `satmap_propre.py`, `workbench_net.py` | Satmap propre (masques officiels du Workbench, palette `data/satmap_propre/palette.json`) |
-| `lrs2_parser.py`, `layer_dds_reader.py`, `edds_decoder.py`, `terrain_terr_reader.py` | Lecture des formats Enfusion |
-| `tile_inspector.py` | Scan global de la page Inspection : `export_json` (11a : code mort archivé ; 11b : plus de ligne de commande, appel direct par `main.py` en dev comme en exe ; 11c : `qtre_scan.json` version 2, un enregistrement par bloc avec les pixels couverts par chaque slot) et `source_signature` (détection du cache périmé) |
-| `clean_weights.py` | **Lecture seule** depuis l'étape 4c : `mode_inspect`, `mode_weights`, `mode_validate`, `mode_scan_zone`, appelés directement par `main.py` (page Tile Diagnostic) ; `mode_scan` retiré en 11d2. Plus de ligne de commande ni d'écriture |
-| `pipeline_v5.py` | Pipeline de masques |
+| `masques_blocs.py` | Tile Diagnostic et fonds de carte : textures et couverture de chaque bloc lues dans les masques exportés par le Workbench (`scanner`, `scan_json`, `poids_tuile`, images Inspect / Weights, `rapport_zone`, `poids_par_classe`) |
+| `carte_workbench.py` | Routes et bâtiments exportés par le Workbench (`MG_ExportCarte`, voir §7 ter) |
+| ~~`lrs2_parser.py`, `layer_dds_reader.py`, `edds_decoder.py`, `bterr_reader.py`, `terrain_terr_reader.py`, `tile_inspector.py`, `clean_weights.py`~~ | Lecteurs des formats du terrain, retirés le 01/12/2026 (voir §7 quater ; archive `_archives/code/2026-12-01_retrait_decodeurs/`) |
+| `pipeline_v5.py` | Restes de l'ancien moteur : `load_heightmap_asc`, `module_normalize` |
 | `terrain_analysis.py`, `terrain_algorithms.py`, `hypsometric_colormap.py` | Page Terrain |
 
 Archivés : `app_config.py` et `config.json` (étape 6), `satmap_classifier.py` / K-means (étape 7), dans `_archives/code/`.
@@ -79,7 +77,7 @@ Archivés : `app_config.py` et `config.json` (étape 6), `satmap_classifier.py` 
 
 | Fichier | Rôle |
 |---|---|
-| `tools/check_regression.py` + `tools/check_regression_masks_worker.py` + `tools/check_regression_corrections_worker.py` | Non-régression (voir §8) |
+| ~~`tools/check_regression.py` + workers masks et corrections~~ | Non-régression bâtie sur les scans décodés, archivée le 01/12/2026 ; un contrôle plus court sur les nouvelles sources reste à écrire |
 | `tools/check_hardcoded.py` + `tools/hardcoded_exceptions.json` | Garde-fou des valeurs en dur (voir §8) |
 
 ### Organisation du dépôt (14/10)
@@ -146,7 +144,7 @@ Conséquences pour l'app :
 | Budget de textures par bloc | `pipeline.reforger_block_limit` (5 ou 7), choisi dans la page Terrain — seule clé restante de `pipeline` | `project_reader.get_block_budget()` |
 | **Budget du pipeline** | **budget du projet − 1** (un slot laissé libre au mappeur) : 5 → 4, 7 → 6 | `pipeline_v5.run_pipeline(block_budget=…)` (étape 5b) |
 | Préfixe des tuiles | détecté dans `.Data/` (vérification d'unicité) | `project_reader.get_tile_prefix()` |
-| Table ID → matériau | le **.terr** | `terrain_terr_reader`. Dans `main.py`, gardée en mémoire (`_session`) et lue via `_get_materials_table()`, qui la relit si le chemin du .terr ou sa date de modification a changé (16/10). `surfaces.json` n'est qu'un instantané, réécrit **seulement si son contenu change** (`terr_path`, `terr_size`, `count`, `materials` ; 8a) |
+| Table ID → matériau | `surfaces.json`, écrit d'après `GetSurfaceMaterials` à l'export des masques (avant le 01/12/2026 : le .terr, `terrain_terr_reader`) | Dans `main.py`, gardée en mémoire (`_session`) et lue via `_get_materials_table()`, qui la relit si le chemin du .terr ou sa date de modification a changé (16/10). `surfaces.json` n'est qu'un instantané, réécrit **seulement si son contenu change** (`terr_path`, `terr_size`, `count`, `materials` ; 8a) |
 | ~~Catalog des textures~~ | retiré le 30/11/2026 avec la satmap V2 : plus de `.emat` ni de middles dans MGP ; l'inspection des tuiles colore les surfaces avec la palette de la satmap propre | `satmap_propre` |
 | Dernier projet ouvert | `settings.json` à la racine (réglage machine, **non suivi par Git** depuis 8b), réécrit seulement si la valeur change | `main.py` |
 
@@ -377,6 +375,20 @@ Aucun fichier du jeu n'est lu (conseil de BI rapporté par Ben : pas d'images ti
 - Validée en jeu sur ZBK (relief préféré, roche ×0,60) ; le moteur de MGP redonne l'image validée au pixel près. ZBK : ~10 min pour 15937 px.
 
 ---
+
+### 7 quater. Plus aucun fichier du terrain décodé (01/12/2026)
+
+Toutes les données viennent de l'API réseau du Workbench, chaque remplacement vérifié contre l'ancien décodeur :
+
+| Donnée | Source | Vérification (ZBK) |
+|---|---|---|
+| Poids des textures (satmap, topo militaire, carte 2D, diagnostic) | `ExportSurfaceMasks` (onglet Satmap propre) ; poids = (masque >> 3) / 31 | 628 ha de forêt dans les deux cas ; 97,5 % des blocs identiques, écarts sur des tuiles dont les copies du `_layer` diffèrent déjà |
+| Altitudes (mer, talus, relief) | `GetTileHeightmap` (bouton « Exporter les altitudes »), cache `outputs/cache/altitudes_workbench.npy` ; à défaut la heightmap du projet | écart type 5e-6 m avec le `.bterr` |
+| Relief de la carte 2D | normales calculées sur les altitudes | corrélation 0,997 à 0,999 avec les normales des tuiles |
+| Liste des surfaces | `GetSurfaceMaterials` à l'export des masques (`surfaces.json`, source « workbench ») | 51 surfaces, même ordre que le `.terr` |
+| Routes et bâtiments | `MG_ExportCarte` (§7 ter) | rendu de la topo réaliste validé |
+
+Il faut refaire les exports après une modification du terrain dans le Workbench : MGP signale un scan périmé quand les masques changent, pas quand le terrain change. Sans export, chaque outil le dit : pas de scan sans masques, pas de topo réaliste sans l'export de la carte, ni champs ni forêts peintes sur la topo militaire.
 
 ## 8. Règles de développement
 
