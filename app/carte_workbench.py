@@ -61,10 +61,12 @@ def _quads(courbe: np.ndarray, largeur: float) -> np.ndarray:
 
 
 def lire_carte(fichier: Path, taille_m: float) -> dict:
-    """{"batiments": [(4, 2)], "routes": [(classe, quads (k, 4, 2))], "revetements": [0|1|2],
+    """{"batiments": [(4, 2)], "categories": [0 maison | 1 industriel | None] (layer_objets.type_batiment du prefab
+    de chaque bâtiment), "routes": [(classe, quads (k, 4, 2))], "revetements": [0|1|2],
     "ignorees": {famille: nombre}} en coordonnées fichier (x, taille_m - z), comme le .topo."""
+    from layer_objets import type_batiment
     W = float(taille_m)
-    batiments, routes, revs, ignorees = [], [], [], {}
+    batiments, categories, routes, revs, ignorees = [], [], [], [], {}
     for ligne in Path(fichier).read_text(encoding="utf-8").splitlines():
         if ligne.startswith("B "):
             p = ligne.split()
@@ -76,6 +78,7 @@ def lire_carte(fichier: Path, taille_m: float) -> dict:
             r = np.array(p[-8:], float).reshape(4, 2)
             r[:, 1] = W - r[:, 1]
             batiments.append(r)
+            categories.append(type_batiment(prefab))
         elif ligne.startswith("R "):
             p = ligne.split()
             k = next((i for i, t in enumerate(p) if t.endswith(".et")), None)
@@ -99,4 +102,5 @@ def lire_carte(fichier: Path, taille_m: float) -> dict:
             if len(q):
                 routes.append((rev, q))
                 revs.append(rev)
-    return {"batiments": batiments, "routes": routes, "revetements": revs, "ignorees": ignorees}
+    return {"batiments": batiments, "categories": categories, "routes": routes, "revetements": revs,
+            "ignorees": ignorees}

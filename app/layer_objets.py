@@ -11,8 +11,8 @@ Même lecture des repères que layer_vegetation.parse_layer (coords + lacet des 
   bâtiments  position des prefabs Prefabs/Structures : Houses, Cultural, Commercial, Civilian, Ruins → maison ;
              Industrial (sauf conteneurs et tuyauterie), Military, Agriculture → industriel ; le reste ignoré.
 
-Sert au fond TOPO « satellite réaliste » (fond_realiste.py) : la forme des routes et des bâtiments vient du
-.topo, le revêtement et la catégorie de l'objet des .layer le plus proche.
+Sert au fond TOPO « satellite réaliste » : type_batiment classe chaque bâtiment exporté par le Workbench d'après son
+propre prefab (carte_workbench.lire_carte). load_objets n'est plus appelé par l'appli depuis le 01/12/2026.
 """
 
 import math

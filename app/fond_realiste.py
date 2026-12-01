@@ -16,8 +16,8 @@ Vue satellite dessinée par-dessus la satmap du projet (prototype validé par Jo
   arbres     un arbre par arbre des .layer : ombre portée au sud-est puis couronne éclairée au nord-ouest
              (conifère, feuillu, buisson = petit arbre), taille et teinte légèrement variées
   toits      rectangles des bâtiments exportés par le Workbench (carte_workbench.py, sans murs ni ponts) : maisons en
-             rouge, bâtiments industriels en gris (catégorie du prefab le plus proche dans les .layer, à
-             défaut plus de 300 m² = industriel), deux pans clair / sombre, faîtage, ombre portée
+             rouge, bâtiments industriels en gris (catégorie du prefab du bâtiment, layer_objets.type_batiment,
+             à défaut plus de 300 m² = industriel), deux pans clair / sombre, faîtage, ombre portée
              (hauteur fixe de 6 m)
 
 Rendu par tuiles en double résolution puis réduit (une couronne de 2 à 4 px reste ronde à 2 m/px) ;
@@ -53,38 +53,25 @@ def find_satmap_fine(satmap_dir):
     return find_satmap(satmap_dir)
 
 
-def _categories(buildings, objets, side):
-    """True (industriel) / False (maison) pour chaque emprise : prefab le plus proche, sinon la taille."""
-    from scipy.spatial import cKDTree
+def _categories(buildings, categories):
+    """True (industriel) / False (maison) pour chaque emprise : catégorie du prefab du bâtiment lui-même
+    (carte_workbench.lire_carte), sinon la taille (plus de 300 m² = industriel)."""
     aire = np.array([0.5 * abs(np.dot(p[:, 0], np.roll(p[:, 1], 1)) - np.dot(p[:, 1], np.roll(p[:, 0], 1)))
                      for p in buildings])
-    indus = aire > 300
-    sans = len(buildings)
-    if objets is not None and len(objets["bat_type"]):
-        bxz = objets["bat_xz"].astype(np.float64)
-        bxz[:, 1] = side - bxz[:, 1]
-        arbre = cKDTree(bxz)
-        centres = np.array([p.mean(0) for p in buildings])
-        rayon = np.maximum(6.0, 0.5 * np.sqrt(aire))
-        sans = 0
-        for i, (c, r) in enumerate(zip(centres, rayon)):
-            dist, j = arbre.query(c, distance_upper_bound=r)
-            if np.isfinite(dist):
-                indus[i] = bool(objets["bat_type"][j])
-            else:
-                sans += 1
-    return indus, sans
+    cats = list(categories) if categories is not None else [None] * len(buildings)
+    indus = np.array([c == 1 if c is not None else a > 300 for c, a in zip(cats, aire)], bool)
+    return indus, sum(c is None for c in cats)
 
 
 def generate_fond_realiste(satmap_path, heights, output_path, terrain_size_m, size=8192, trees=None,
-                           buildings=None, roads=None, objets=None, water=None, port=None, log=print,
-                           revetements=None) -> dict:
+                           buildings=None, roads=None, water=None, port=None, log=print,
+                           revetements=None, categories=None) -> dict:
     """Écrit le fond « satellite réaliste » (PNG RGB, nord en haut, taille multiple de 4).
 
     trees : {"x", "z", "kind"} de layer_vegetation.load_vegetation ou None ; buildings : rectangles de
     carte_workbench.lire_carte ou None ; roads : routes de carte_workbench.lire_carte ou None ; revetements : leur
-    revêtement (0 asphalte, 1 béton, 2 terre) ; objets : layer_objets.load_objets
-    ou None ; water : water_layers.load_water()["bodies"] ou None ; port : layer_port.load_port ou None.
+    revêtement (0 asphalte, 1 béton, 2 terre) ; categories : catégorie de chaque bâtiment (0 maison, 1 industriel, None =
+    d'après la taille) ; water : water_layers.load_water()["bodies"] ou None ; port : layer_port.load_port ou None.
     Renvoie {"ok", "path", "size", "arbres", "maisons", "industriels", "routes" [asphalte, béton, terre], "port",
     "sea_pct", "water_ha", "seconds"}.
     """
@@ -133,7 +120,7 @@ def generate_fond_realiste(satmap_path, heights, output_path, terrain_size_m, si
 
     # Bâtiments : polygones en pixels de sortie, catégorie, couleur tirée une fois
     buildings = [np.asarray(p, np.float64) for p in (buildings or []) if len(p) >= 3]
-    indus, sans = _categories(buildings, objets, side) if buildings else (np.zeros(0, bool), 0)
+    indus, sans = _categories(buildings, categories) if buildings else (np.zeros(0, bool), 0)
     bp = [p / px for p in buildings]
     bbox = np.array([(p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max()) for p in bp]).reshape(-1, 4)
     bcoul = np.array([(GRIS if i else ROUGES)[rng.integers(4)] for i in indus], np.float32).reshape(-1, 3)

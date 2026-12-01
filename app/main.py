@@ -1611,21 +1611,14 @@ class Api:
 
     def _fond_realiste(self, proj: Path, rp: dict, grid: dict, satmap: Path, heights, bodies, out: Path,
                        size: int) -> dict:
-        """Rassemble arbres, routes et bâtiments (.layer et .topo) du monde puis écrit le fond satellite réaliste."""
+        """Rassemble arbres (.layer), routes et bâtiments (export du Workbench) puis écrit le fond satellite réaliste."""
         from fond_realiste import generate_fond_realiste
-        from layer_objets import load_objets
         from layer_vegetation import load_vegetation
         world_dir = Path(rp["terrain_dir"]).parent
         cache = proj / "outputs" / "cache"
         veg = load_vegetation(world_dir, cache / "vegetation_layers.npz", log=self._log)
         if not veg.get("ok"):
             self._log(f"[TOPO] {veg.get('error')} : pas d'arbres")
-        obj = load_objets(world_dir, cache / "objets_layers.npz", log=self._log)
-        if obj.get("ok"):
-            self._log(f"[TOPO] {len(obj['route_type'])} routes et {len(obj['bat_type'])} bâtiments lus dans "
-                      f"{obj['files']} .layer{' (cache)' if obj['cached'] else ''}")
-        else:
-            self._log(f"[TOPO] {obj.get('error')} : revêtements et catégories de bâtiments par défaut")
         export = carte_workbench.chemin_export(proj)
         if not export.exists():
             return {"ok": False, "error": "Routes et bâtiments non exportés : bouton « Exporter du Workbench » de "
@@ -1636,8 +1629,8 @@ class Api:
                   f"({export.name}) ; générateurs non routiers ignorés : {c['ignorees']}")
         return generate_fond_realiste(satmap, heights, out, grid["grid_w"] * grid["tile_size_m"], size=size,
                                       trees=veg if veg.get("ok") else None, buildings=buildings, roads=roads,
-                                      objets=obj if obj.get("ok") else None, water=bodies,
-                                      port=self._port_layers(world_dir, proj), log=self._log, revetements=revs)
+                                      water=bodies, port=self._port_layers(world_dir, proj), log=self._log,
+                                      revetements=revs, categories=c["categories"])
 
     def topo_exporter_carte(self, port: int) -> dict:
         """Fait exporter par le Workbench (monde ouvert, addon Mapgenerator chargé) les routes et les bâtiments
