@@ -102,10 +102,37 @@ def read_topo_buildings(path) -> list:
     return out
 
 
+def _est_foret(nom) -> bool:
+    n = Path(str(nom)).stem.lower()
+    return "forest" in n and "clearing" not in n
+
+
+def _est_champ(nom) -> bool:
+    return "crop_field" in Path(str(nom)).stem.lower()
+
+
+def _poids_masques(dossier, size):
+    """Poids (size x size, nord en haut) des textures de forêt et de culture, d'après les masques exportés
+    officiellement par le Workbench (un PNG 8 bits par surface nommé comme son .emat, nord en haut)."""
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    w_f, w_c = np.zeros((size, size), np.float32), np.zeros((size, size), np.float32)
+    for f in sorted(Path(dossier).glob("*.png")):
+        dest = w_f if _est_foret(f.stem) else (w_c if _est_champ(f.stem) else None)
+        if dest is None:
+            continue
+        with Image.open(f) as im:
+            a = np.asarray(im.convert("L") if im.mode != "L" else im, np.float32)
+        if a.any():
+            # masque = poids (0 à 31) x 8 : poids exact = (masque >> 3) / 31, comme les tuiles
+            dest += cv2.resize(np.floor(a / 8) / 31, (size, size), interpolation=cv2.INTER_AREA)
+    return np.clip(w_f, 0, 1), np.clip(w_c, 0, 1)
+
+
 def _painted_weights(data_dir, editor_dir, prefix, surfaces, grid_w, num_blk, size):
     """Poids (size x size, nord en haut) des textures de forêt et de culture peintes dans les tuiles."""
-    ids_f = {i for i, s in enumerate(surfaces) if "forest" in Path(str(s)).stem.lower() and "clearing" not in Path(str(s)).stem.lower()}
-    ids_c = {i for i, s in enumerate(surfaces) if "crop_field" in Path(str(s)).stem.lower()}
+    ids_f = {i for i, s in enumerate(surfaces) if _est_foret(s)}
+    ids_c = {i for i, s in enumerate(surfaces) if _est_champ(s)}
     w_f, w_c = np.zeros((size, size), np.float32), np.zeros((size, size), np.float32)
     for tt in Path(data_dir).glob(f"{prefix}*.ttile"):
         tid = tt.stem[len(prefix):]
@@ -245,11 +272,13 @@ def _dessiner_port(img, polys, genres, eau, px):
 def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, data_dir=None, editor_dir=None,
                             tile_prefix="", surfaces=(), grid_w=32, num_blk=4, trees=None,
                             water=None, port=None, talus=0, legende=False,
-                            lang="FR", log=print) -> dict:
+                            lang="FR", log=print, masques=None) -> dict:
     """Écrit le fond de carte militaire (PNG RGB, nord en haut, taille multiple de 4).
 
     heights : altitudes (nord en haut) ; trees : {"x", "z", "kind"} de layer_vegetation.load_vegetation ou None ;
     water : water_layers.load_water()["bodies"] ou None.
+    masques : dossier des masques exportés par le Workbench (forêts et champs peints, voie officielle) ; None = poids
+    décodés des tuiles (.ttile, _layer.dds), en attendant que chaque projet ait ses masques.
     port : layer_port.load_port (objets de port des .layer) ou None ;
     talus : seuil de pente en degrés de l'ombrage des pentes fortes (talus.py), 0 = sans ;
     legende : cartouche de légende (legende.py, langue lang) incrusté dans le coin le plus couvert de mer, largeur
@@ -275,7 +304,11 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
 
     img = np.empty((size, size, 3), np.float32)
     img[:] = PAPIER
-    w_f, w_c = _painted_weights(data_dir, editor_dir, tile_prefix, surfaces, grid_w, num_blk, size)
+    if masques is not None:
+        w_f, w_c = _poids_masques(masques, size)
+        log(f"[TOPO] Forêts et champs peints lus dans les masques du Workbench ({Path(masques).name})")
+    else:
+        w_f, w_c = _painted_weights(data_dir, editor_dir, tile_prefix, surfaces, grid_w, num_blk, size)
 
     # Champs : aplat et limite fine, contour lissé sur 4 m
     champ = zones(w_c > 0.5, 4, 0.5)

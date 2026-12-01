@@ -1538,12 +1538,15 @@ class Api:
             self._log(f"[TOPO] {veg.get('error')} : forêts tirées des seules textures")
         port = self._port_layers(world_dir, proj)
         self._log(f"[TOPO] Fond militaire {size} px…")
+        # forêts et champs peints : masques exportés par le Workbench s'il y en a, sinon décodage des tuiles
+        masques = self._satmap_propre_contexte()["masques"]
+        masques = masques if masques.is_dir() and any(masques.glob("*.png")) else None
         return generate_fond_militaire(heights, out, grid["grid_w"] * grid["tile_size_m"], size=size,
                                        data_dir=data_dir, editor_dir=rp["editor_dir"], tile_prefix=tile_prefix,
                                        surfaces=rp["surfaces"], grid_w=grid["grid_w"], num_blk=grid["num_blk"],
                                        trees=veg if veg.get("ok") else None,
                                        water=bodies, port=port, talus=talus,
-                                       legende=legende, lang=lang, log=self._log)
+                                       legende=legende, lang=lang, log=self._log, masques=masques)
 
     def _port_layers(self, world_dir: Path, proj: Path):
         """Objets de port des .layer (cache outputs/cache/port_layers.npz), ou None."""
