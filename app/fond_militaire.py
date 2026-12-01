@@ -37,8 +37,8 @@ import numpy as np
 
 
 PAPIER = (244, 238, 220)
-CHAMP = (238, 230, 186)
-CHAMP_BORD = (205, 190, 140)
+CHAMP = (240, 222, 150)                     # jaune, choisi le 01/12/2026 (l'ancien crème se perdait sur le papier)
+CHAMP_BORD = (196, 170, 96)
 FORET = (178, 212, 150)                     # densité moyenne
 FORET_CLAIR = (206, 228, 176)
 FORET_DENSE = (148, 192, 122)
