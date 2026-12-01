@@ -36,6 +36,7 @@ sys.path.append(str(_RUNTIME_DIR))
 
 # Import module partagé pour chemins catalog
 from catalog_config import USER_DIR as _USER_DIR
+import carte_workbench
 # Import module unique de résolution projet
 import project_reader
 
@@ -1590,17 +1591,55 @@ class Api:
                       f"{obj['files']} .layer{' (cache)' if obj['cached'] else ''}")
         else:
             self._log(f"[TOPO] {obj.get('error')} : revêtements et catégories de bâtiments par défaut")
-        topo = find_topo(world_dir)
-        buildings, roads = None, None
-        if topo:
-            buildings, roads = read_topo_buildings(topo), read_topo_roads(topo)
-            self._log(f"[TOPO] {len(roads)} routes et {len(buildings)} bâtiments lus dans {topo.name}")
+        buildings, roads, revs = None, None, None
+        export = carte_workbench.chemin_export(proj)
+        if export.exists():
+            # routes et bâtiments exportés par le Workbench (voie officielle, sans décoder le .topo)
+            c = carte_workbench.lire_carte(export, grid["grid_w"] * grid["tile_size_m"])
+            buildings, roads, revs = c["batiments"], c["routes"], c["revetements"]
+            self._log(f"[TOPO] {len(roads)} routes et {len(buildings)} bâtiments lus dans l'export du Workbench "
+                      f"({export.name}) ; générateurs non routiers ignorés : {c['ignorees']}")
         else:
-            self._log("[TOPO] Aucun .topo dans l'addon (Export Map Data) : ni routes ni toits")
+            topo = find_topo(world_dir)
+            if topo:
+                buildings, roads = read_topo_buildings(topo), read_topo_roads(topo)
+                self._log(f"[TOPO] {len(roads)} routes et {len(buildings)} bâtiments lus dans {topo.name}")
+            else:
+                self._log("[TOPO] Ni export du Workbench ni .topo : ni routes ni toits")
         return generate_fond_realiste(satmap, heights, out, grid["grid_w"] * grid["tile_size_m"], size=size,
                                       trees=veg if veg.get("ok") else None, buildings=buildings, roads=roads,
                                       objets=obj if obj.get("ok") else None, water=bodies,
-                                      port=self._port_layers(world_dir, proj), log=self._log)
+                                      port=self._port_layers(world_dir, proj), log=self._log, revetements=revs)
+
+    def topo_exporter_carte(self, port: int) -> dict:
+        """Fait exporter par le Workbench (monde ouvert, addon Mapgenerator chargé) les routes et les bâtiments
+        du monde dans le projet ; la topo réaliste les lit ensuite à la place du .topo."""
+        if not _session["current_project_path"]:
+            return {"ok": False, "error": "Aucun projet ouvert"}
+        try:
+            proj = Path(_session["current_project_path"])
+            # garde-fou : le terrain ouvert dans le Workbench doit être celui du projet (même grille et même taille)
+            grid = self._get_project_grid()
+            if not grid.get("ok"):
+                return {"ok": False, "error": grid["error"]}
+            import workbench_net
+            info = workbench_net.appeler(int(port), "GetTerrainInfo", {"terrainIndex": 0}, 30)
+            taille_wb = (int(info.get("resolutionX", 0)) - 1) * float(info.get("unitScale", 0))
+            taille_proj = grid["grid_w"] * grid["tile_size_m"]
+            if int(info.get("tilesX", 0)) != int(grid["grid_w"]) or abs(taille_wb - taille_proj) > 1:
+                return {"ok": False, "error": f"Le monde ouvert dans le Workbench ({info.get('tilesX')} tuiles, "
+                                              f"{taille_wb:.0f} m) n'est pas celui du projet ({grid['grid_w']} tuiles, "
+                                              f"{taille_proj:.0f} m) : ouvrir le bon monde"}
+            f = carte_workbench.chemin_export(proj)
+            self._log(f"[TOPO] Export des routes et bâtiments par le Workbench (port {port}) vers {f}")
+            r = carte_workbench.exporter(int(port), f, 3600)
+            if r.get("status") != "ok":
+                return {"ok": False, "error": r.get("message") or "réponse du Workbench sans succès"}
+            self._log(f"[TOPO] Export terminé : {r.get('message')}")
+            return {"ok": True, "message": r.get("message"), "path": str(f)}
+        except Exception as e:
+            self._log(f"[TOPO] Échec de l'export : {e}")
+            return {"ok": False, "error": str(e)}
 
     def eau_analyse(self) -> dict:
         """Onglet EAU : propositions de formes de lacs et de Width de rivières ajustées à l'eau réelle.

@@ -172,6 +172,9 @@
     // ── Satmap ───────────────────────────────────────────────────────────────────
     'satmap.title':       { EN: '🗺️ Satmap',           FR: '🗺️ Satmap' },
     'satmap.v2':          { EN: 'SATMAP V2.0',         FR: 'SATMAP V2.0' },
+    'topo.carte.lbl': { EN: 'Roads and buildings: Workbench export (port', FR: 'Routes et bâtiments : export du Workbench (port' },
+    'topo.carte.btn': { EN: 'Export from the Workbench', FR: 'Exporter du Workbench' },
+    'topo.carte.running': { EN: 'Exporting roads and buildings (world open, Mapgenerator addon loaded; answer Yes to the "Script Authorization Required" window)...', FR: "Export des routes et bâtiments (monde ouvert, addon Mapgenerator chargé ; répondre Yes à la fenêtre « Script Authorization Required »)..." },
     'propre.tab': { EN: 'CLEAN SATMAP', FR: 'SATMAP PROPRE' },
     'propre.info': { EN: 'Satmap without any game file: surface masks exported by the Workbench, one colour per surface with procedural detail, relief shading. Two images: flat and with relief. Import into the Workbench with "In linear color space" unchecked.', FR: 'Satmap sans aucun fichier du jeu : masques des surfaces exportés par le Workbench, une couleur par surface avec un détail procédural, ombrage du relief. Deux images : sans et avec relief. Import dans le Workbench avec « In linear color space » décoché.' },
     'propre.masks': { EN: '1. Surface masks', FR: '1. Masques des surfaces' },

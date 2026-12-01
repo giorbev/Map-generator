@@ -34,7 +34,7 @@ from PIL import Image
 
 ROUGES = ((158, 66, 50), (140, 58, 45), (170, 82, 60), (128, 60, 48))
 GRIS = ((120, 120, 122), (100, 102, 105), (140, 140, 138), (88, 90, 94))
-ROUTES = ((82, 83, 86), (168, 165, 158), (150, 128, 98))          # asphalte, béton, terre
+ROUTES = ((55, 56, 60), (168, 165, 158), (150, 128, 98))          # asphalte, béton, terre
 ARBRES = ((38, 58, 34), (58, 82, 40), (70, 88, 46))                # conifère, feuillu, buisson
 QUAIS = {"bois": (146, 116, 80), "digue": (136, 130, 118), "dalle": (182, 180, 173), "mur": (182, 180, 173),
          "escalier": (198, 196, 189)}                              # ordre de dessin : bois → escaliers
@@ -131,7 +131,8 @@ def _categories(buildings, objets, side):
 
 
 def generate_fond_realiste(satmap_path, heights, output_path, terrain_size_m, size=8192, trees=None,
-                           buildings=None, roads=None, objets=None, water=None, port=None, log=print) -> dict:
+                           buildings=None, roads=None, objets=None, water=None, port=None, log=print,
+                           revetements=None) -> dict:
     """Écrit le fond « satellite réaliste » (PNG RGB, nord en haut, taille multiple de 4).
 
     trees : {"x", "z", "kind"} de layer_vegetation.load_vegetation ou None ; buildings : polygones de
@@ -176,7 +177,8 @@ def generate_fond_realiste(satmap_path, heights, output_path, terrain_size_m, si
 
     # Routes : quads en pixels de sortie, revêtement, ordre terre → béton → asphalte
     roads = roads or []
-    rev = _revetements(roads, objets, side) if roads else []
+    # revêtements : donnés par l'export du Workbench (famille du générateur), sinon vote des routes des .layer
+    rev = list(revetements) if revetements is not None else (_revetements(roads, objets, side) if roads else [])
     nb_routes = [rev.count(k) for k in range(3)]
     ordre = {2: 0, 1: 1, 0: 2}
     rq = [(q / px, rev[i]) for i, (_, q) in sorted(enumerate(roads), key=lambda e: ordre[rev[e[0]]])]

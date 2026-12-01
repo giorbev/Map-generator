@@ -213,6 +213,12 @@ body{background:var(--bg-0);font-family:var(--font-body);color:var(--text);displ
     <div class="info-box topo-sat" data-i18n="topo.info">Fond de la carte du jeu (topo), tiré de la dernière satmap du projet.</div>
     <div class="info-box topo-mil hidden" data-i18n="topo.info.mil">Fond de la carte du jeu (topo) au style carte militaire des années 80.</div>
     <div class="info-box topo-real hidden" data-i18n="topo.info.real">Fond de la carte du jeu (topo) au style satellite réaliste.</div>
+    <div class="topo-real hidden" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px">
+      <span class="stat-lbl" data-i18n="topo.carte.lbl">Routes et bâtiments : export du Workbench (port</span>
+      <input type="number" id="topo-carte-port" value="5775" style="width:80px"><span class="stat-lbl">)</span>
+      <button class="btn-secondary" id="btn-topo-carte" onclick="exportCarte()" data-i18n="topo.carte.btn">Exporter du Workbench</button>
+      <div id="topo-carte-status" class="hidden status"></div>
+    </div>
     <div class="section-title" data-i18n="satmap.config">Configuration</div>
     <div class="config-grid">
       <div class="field">
@@ -633,6 +639,16 @@ function generateMapConfig() {
 function openMapConfFolder() {
   if (!window.pywebview || !_mapConfPath) return;
   window.pywebview.api.open_file_location(_mapConfPath);
+}
+
+function exportCarte() {
+  var btn = document.getElementById('btn-topo-carte');
+  btn.disabled = true;
+  showStatus('topo-carte-status', 'ok', window._i18n.t('topo.carte.running'));
+  window.pywebview.api.topo_exporter_carte(parseInt(document.getElementById('topo-carte-port').value)).then(function(res) {
+    btn.disabled = false;
+    showStatus('topo-carte-status', res && res.ok ? 'ok' : 'err', res && res.ok ? res.message : (res ? res.error : ''));
+  }).catch(function(e) { btn.disabled = false; showStatus('topo-carte-status', 'err', String(e)); });
 }
 
 function openTopoFolder() {

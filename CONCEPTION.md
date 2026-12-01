@@ -352,6 +352,21 @@ Inspection et Corrections faisaient en partie double emploi (deux scans globaux,
 - Cas particuliers : ZI_Ground_Sport_01 garde la teinte calculée depuis le .emat ([211, 137, 39]) ; Rock_03 retiré du catalog le 30/10 (texture qui n'existe plus, archivée).
 - Import dans Workbench : Terrain Tool → Satellite Texture → Import (`SatTex.desc`).
 
+### 7 ter. Routes et bâtiments sans le .topo (01/12/2026)
+
+La topo réaliste lisait le `.topo` (format binaire de BI). Voie officielle : le script `workbench/MG_ExportCarteApi.c`
+(fonction `MG_ExportCarte` de l'API réseau, à mettre dans l'addon Workbench « Mapgenerator » de Reforger Mapper
+chargé avec le monde) écrit `<projet>/outputs/carte_workbench/carte.txt` ; `app/carte_workbench.py` le lit
+(bâtiments = entités Building / SCR_DestructibleBuildingEntity hors murs, quais, ponts, piliers, cimetières et
+accessoires ; routes = courbe `GenerateTesselatedShape` + `GetRoadWidth`, revêtement d'après la famille du
+générateur : Asphalt → asphalte, Concrete / ConcretePanels / Cobblestone → béton, Dirt → terre ; « Runway » de moins
+de 5 m = marquages ignorés, plus large = piste en asphalte ; autres familles ignorées). Bouton : onglet Topo, style
+réaliste, « Exporter du Workbench ». Sans export, la topo réaliste reprend le `.topo`.
+Validé sur Zimnitrita (7500 bâtiments du `.topo` : médiane 87 % de recouvrement, 96 % au-dessus de 80 % ; routes :
+94 % du `.topo` couvertes, 95 % à moins de 1 m) et sur ZBK ; rendu de la topo réaliste comparé dans
+`data/projects/Zimnitrita/etude_tuiles/topo_export/`. Le décodeur du `.topo` reste tant que l'export n'est pas
+utilisé partout.
+
 ### 7 bis. Satmap propre (30/11/2026) — remplacera la V2
 
 Aucun fichier du jeu n'est lu (conseil de BI rapporté par Ben : pas d'images tirées des textures du jeu).
