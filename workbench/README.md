@@ -18,3 +18,8 @@ Champs utiles pour la palette de la satmap : `BCRMiddleMap` (texture middle), `M
 `SatMapBlend` / `SatMapBrightness`, `ScaleUV` / `MiddleScaleUV`, `ClutterConfig`. Même installation que ci-dessus,
 dans `Scripts/WorkbenchGame/MapGen/` : les fonctions réseau ne compilent pas dans `Scripts/Game` (type
 `NetApiHandler` inconnu), où l'addon ne garde que ses 3 entités.
+
+`MG_SondeTerrainApi.c` : fonction `MG_SondeTerrain` (lecture seule, marche sur un monde verrouillé). Requête `{}` ;
+réponse : les variables des entités terrain du monde ouvert, par le même sérialiseur que `MG_SondeEmat`. Sert à lire
+les distances d'affichage des textures de près et de mi-distance (`CloseDistanceMax`, `MiddleDistanceMax` et leurs
+fondus) : au-delà, le jeu n'affiche plus que la satmap. Même installation, dans `Scripts/WorkbenchGame/MapGen/`.

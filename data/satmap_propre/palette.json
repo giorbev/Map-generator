@@ -46,13 +46,13 @@
   },
   "Grass_03": {
    "rgb": [
-    96,
-    102,
-    62
+    68,
+    71,
+    49
    ],
    "grain": 0.8,
    "scale": 3,
-   "src": "MGP 01/12/2026 : vert-jaune, 2e essai en jeu sur Zimnitrita (120,107,63 d'Arland puis 104,104,60, encore trop jaunes)"
+   "src": "MGP 02/12/2026 : étalonnée en jeu, même rendu que la prairie d'Arland vue à 80 m (123,123,79) ; essais sur Zimnitrita 52,52,32 / 58,58,38 / 71,73,52 ; avant 96,102,62"
   },
   "Grass_03_coastal": {
    "rgb": [
@@ -446,13 +446,13 @@
   },
   "Grass_03_default": {
    "rgb": [
-    96,
-    102,
-    62
+    68,
+    71,
+    49
    ],
    "grain": 0.8,
    "scale": 3,
-   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : = Grass_03 (même middle Grass_03, mêmes teintes)"
+   "src": "MGP 02/12/2026, cohérence des middles (sonde des .emat) : = Grass_03 (même middle Grass_03, mêmes teintes)"
   },
   "ZI_Crop_Field_02": {
    "rgb": [
