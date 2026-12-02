@@ -177,7 +177,17 @@ def proposer(port: int, terrain: int, palette: dict, log=print, dossier_mod=None
                 continue
             mc, chemin, source = m["mc"], m.get("middle") or "", m.get("source")
         middle = Path(chemin).stem
-        if source:
+        # variante d'automne d'une famille déjà dans la palette (ForestDeciduous_02_aut -> ForestDeciduous_01_Base_aut) :
+        # sa couleur d'automne prime sur la middle partagée avec les surfaces d'été
+        famille = nom.split("_")[0].lower()
+        soeur = next((k for k in palette["surfaces"] if nom.lower().endswith("_aut") and k.endswith("_aut")
+                      and k.split("_")[0] == famille), None) if not source else None
+        if soeur:
+            e = palette["surfaces"][soeur]
+            p["rgb"], p["sombre"], p["clair"] = list(e["rgb"]), e.get("sombre"), e.get("clair")
+            p["origine"] = "middle du jeu"
+            p["detail"] = f"= {soeur} (même famille, automne)"
+        elif source:
             p["rgb"], p["sombre"], p["clair"] = stats_image(source, mc)
             p["origine"] = "middle du mod"
             p["detail"] = f"{Path(source).name} × MiddleColor {[round(v, 3) for v in mc]}"

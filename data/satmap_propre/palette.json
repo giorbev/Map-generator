@@ -1,18 +1,18 @@
 {
  "format": "mgp-satmap-propre-palette",
  "version": 1,
- "credits": "Méthode (couleur unie + bruit procédural + ombrage du relief) et palette d'origine : Ben (benjibossk), Reforger Mapper, licence MIT (library/satmap-clean-palette.json, 27/11/2026). Corrections MGP du 30/11/2026 : roches x0,60, ZI_Rock_01, MountainGrass_03 ; du 01/12/2026 : Grass_03 moins jaune ; cohérence des matériaux qui partagent une texture middle (teintes lues par la sonde des .emat).",
+ "credits": "Méthode (couleur unie + bruit procédural + ombrage du relief) et palette d'origine : Ben (benjibossk), Reforger Mapper, licence MIT (library/satmap-clean-palette.json, 27/11/2026). Corrections MGP du 30/11/2026 : roches x0,60, ZI_Rock_01, MountainGrass_03 ; du 01/12/2026 : Grass_03 moins jaune ; cohérence des matériaux qui partagent une texture middle (teintes lues par la sonde des .emat) ; du 02/12/2026 : couleurs médianes et teintes sombre / claire alignées sur le rendu des satmaps vanilla (Everon, puis Arland, Cain pour l'automne).",
  "_doc": "Une couleur sRGB par surface (nom du .emat sans extension, casse ignorée) ; grain = force du détail (0..1+), scale = taille du plus petit détail en mètres ; sombre / clair (facultatifs) = facteurs R, V, B appliqués à rgb pour les pixels sombres et clairs de la surface (15e et 85e centiles de clarté) : la teinte suit la clarté (herbe : vert sombre, jaune clair). Sans eux, la clarté seule varie (± 20 % × grain). families = couleur de repli d'une surface inconnue, d'après son nom. biomes = remplacements par biome. Aucun fichier du jeu n'est lu.",
  "surfaces": {
   "SeaBed_01": {
    "rgb": [
-    111,
-    104,
-    80
+    51,
+    45,
+    37
    ],
    "grain": 0.5,
    "scale": 4,
-   "src": "hand: shoreline sand darkened for wet river/sea bed",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [111, 104, 80]",
    "sombre": [
     0.824,
     0.8,
@@ -33,13 +33,13 @@
   },
   "BeachGrass_01": {
    "rgb": [
-    106,
-    101,
-    74
+    77,
+    74,
+    55
    ],
    "grain": 0.6,
    "scale": 3,
-   "src": "hand: between Grass_03_coastal and SeaBed_01",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [106, 101, 74]",
    "sombre": [
     0.883,
     0.892,
@@ -60,13 +60,13 @@
   },
   "Grass_01": {
    "rgb": [
-    94,
-    98,
-    50
+    56,
+    64,
+    37
    ],
    "grain": 0.8,
    "scale": 3,
-   "src": "reforger.recoil.org arland satmap, central meadow (centre shot 700,380 120x100) ; nudged +8 toward Everon meadow boxes (recoil everon: meadow 115,114,57 / meadow2 90,99,46) since ours read 84,90,47",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [94, 98, 50]",
    "sombre": [
     0.875,
     0.922,
@@ -87,13 +87,13 @@
   },
   "Grass_02": {
    "rgb": [
-    77,
-    80,
-    45
+    56,
+    64,
+    37
    ],
    "grain": 0.8,
    "scale": 3,
-   "src": "reforger.recoil.org arland satmap, eastern meadow (east shot 300,500 150x120)",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [77, 80, 45]",
    "sombre": [
     0.875,
     0.938,
@@ -114,13 +114,13 @@
   },
   "Grass_03": {
    "rgb": [
-    68,
-    71,
-    49
+    67,
+    69,
+    44
    ],
    "grain": 0.8,
    "scale": 3,
-   "src": "MGP 02/12/2026 : étalonnée en jeu, même rendu que la prairie d'Arland vue à 80 m (123,123,79) ; essais sur Zimnitrita 52,52,32 / 58,58,38 / 71,73,52 ; avant 96,102,62",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [68, 71, 49]",
    "sombre": [
     0.806,
     0.899,
@@ -141,13 +141,13 @@
   },
   "Grass_03_coastal": {
    "rgb": [
-    76,
-    76,
-    49
+    67,
+    68,
+    44
    ],
    "grain": 0.8,
    "scale": 3,
-   "src": "reforger.recoil.org arland satmap, coastal grass strip (eastcoast shot 600,560 200x50)",
+   "src": "MGP 02/12/2026 : rendu vanilla (Arland) ; avant [76, 76, 49]",
    "sombre": [
     0.821,
     0.912,
@@ -168,13 +168,13 @@
   },
   "MountainGrass_01": {
    "rgb": [
-    68,
-    72,
-    42
+    90,
+    85,
+    67
    ],
    "grain": 0.8,
    "scale": 3,
-   "src": "hand: Grass_02 x0.88",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [68, 72, 42]",
    "sombre": [
     0.878,
     0.882,
@@ -195,23 +195,34 @@
   },
   "MountainGrass_02": {
    "rgb": [
-    74,
-    77,
-    50
+    90,
+    85,
+    67
    ],
    "grain": 0.8,
    "scale": 3,
-   "src": "hand: Grass_02 darker/greyer"
+   "src": "MGP 02/12/2026 : rendu vanilla MountainGrass_01 (Everon) ; avant [74, 77, 50]",
+   "sombre": [
+    0.878,
+    0.882,
+    0.881
+   ],
+   "clair": [
+    1.089,
+    1.059,
+    1.09
+   ],
+   "src_teintes": "rapports sombre/clair du rendu vanilla MountainGrass_01 (Everon, 02/12/2026)"
   },
   "Heather_01": {
    "rgb": [
-    90,
-    78,
-    70
+    67,
+    58,
+    40
    ],
    "grain": 0.9,
    "scale": 3,
-   "src": "hand: no heather identified on Arland",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [90, 78, 70]",
    "sombre": [
     0.91,
     0.879,
@@ -232,13 +243,13 @@
   },
   "Rock_01": {
    "rgb": [
-    79.2,
-    76.2,
-    71.39999999999999
+    73,
+    71,
+    66
    ],
    "grain": 1,
    "scale": 2,
-   "src": "reforger.recoil.org arland satmap cliff rocks, toned down 15% (prefabs read paler than ground) ; MGP 30/11 : x0,60 (≈ middle x teinte du .emat), validé en jeu sur ZBK",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [79, 76, 71]",
    "sombre": [
     0.808,
     0.817,
@@ -259,13 +270,13 @@
   },
   "Debris_Rock_01": {
    "rgb": [
-    73.8,
-    70.8,
-    65.39999999999999
+    75,
+    74,
+    66
    ],
    "grain": 1,
    "scale": 2,
-   "src": "hand: Rock_01 tone, -15% ; MGP 30/11 : x0,60 (≈ middle x teinte du .emat), validé en jeu sur ZBK",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [74, 71, 65]",
    "sombre": [
     0.773,
     0.77,
@@ -286,13 +297,13 @@
   },
   "Pebbles_01": {
    "rgb": [
-    135,
-    129,
-    117
+    93,
+    88,
+    83
    ],
    "grain": 0.9,
    "scale": 1.5,
-   "src": "hand: between Rock_01 and SeaBed_01",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [135, 129, 117]",
    "sombre": [
     0.914,
     0.92,
@@ -313,13 +324,13 @@
   },
   "Pebbles_02": {
    "rgb": [
-    148,
-    141,
-    128
+    75,
+    76,
+    70
    ],
    "grain": 0.9,
    "scale": 1.5,
-   "src": "hand: Rock_01 warmer",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [148, 141, 128]",
    "sombre": [
     0.853,
     0.842,
@@ -340,13 +351,13 @@
   },
   "Dirt_01": {
    "rgb": [
-    152,
-    137,
-    115
+    75,
+    71,
+    64
    ],
    "grain": 0.7,
    "scale": 2,
-   "src": "reforger.recoil.org arland satmap, dirt track centre (centre shot 836,470 8x20)",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [152, 137, 115]",
    "sombre": [
     0.853,
     0.873,
@@ -367,13 +378,13 @@
   },
   "Dirt_02": {
    "rgb": [
-    152,
-    130,
-    100
+    90,
+    81,
+    67
    ],
    "grain": 0.7,
    "scale": 2,
-   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Dirt_01 x MiddleColor Dirt_02 / Dirt_01 (0,175 0,123 0,070 / 0,175 0,137 0,095), même middle Dirt_01 ; ancien 133,119,88 à la main",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [152, 130, 100]",
    "sombre": [
     0.8,
     0.864,
@@ -394,13 +405,13 @@
   },
   "Dirt_03": {
    "rgb": [
-    114,
-    101,
-    61
+    81,
+    77,
+    66
    ],
    "grain": 0.7,
    "scale": 2,
-   "src": "reforger.recoil.org arland satmap, forest floor / bare soil (centre shot, brown pixel class)",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; avant [114, 101, 61]",
    "sombre": [
     0.84,
     0.857,
@@ -421,13 +432,13 @@
   },
   "ForestDeciduous_01_Base": {
    "rgb": [
-    64,
-    70,
-    40
+    41,
+    47,
+    31
    ],
    "grain": 1.1,
    "scale": 5,
-   "src": "reforger.recoil.org everon satmap, broadleaf wood canopy south of the road (67,73,41) pulled darker: reads ~0.7x meadow lum",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; sol des forêts tempérées : vert sombre d'Everon ; avant [64, 70, 40]",
    "sombre": [
     0.854,
     0.851,
@@ -448,16 +459,16 @@
   },
   "ForestConiferous_01_Base": {
    "rgb": [
-    54,
-    60,
-    38
+    41,
+    47,
+    31
    ],
    "grain": 1.1,
    "scale": 5,
-   "src": "reforger.recoil.org everon satmap conifer stand, darker than broadleaf; hand-scaled from the broadleaf box",
+   "src": "MGP 02/12/2026 : rendu vanilla ForestDeciduous_01_Base (Everon) ; sol des forêts tempérées : vert sombre d'Everon ; avant [54, 60, 38]",
    "sombre": [
-    0.829,
-    0.83,
+    0.854,
+    0.851,
     0.839
    ],
    "clair": [
@@ -465,7 +476,7 @@
     1.17,
     1.194
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "src_teintes": "rapports sombre/clair du rendu vanilla ForestDeciduous_01_Base (Everon, 02/12/2026)",
    "middle": "Dirt_01_Middle_BCR",
    "middle_color": [
     0.144,
@@ -475,13 +486,13 @@
   },
   "Crop_Field_01": {
    "rgb": [
-    169,
-    151,
-    100
+    109,
+    97,
+    69
    ],
    "grain": 0.5,
    "scale": 3,
-   "src": "reforger.recoil.org everon satmap, ripe wheat field west of the St Philippe road (box median)",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [169, 151, 100]",
    "sombre": [
     0.862,
     0.866,
@@ -502,13 +513,13 @@
   },
   "Crop_Field_02": {
    "rgb": [
-    130,
-    101,
-    65
+    77,
+    65,
+    49
    ],
    "grain": 0.5,
    "scale": 3,
-   "src": "reforger.recoil.org everon satmap, ploughed field plots near St Philippe (box median, two plots)",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [130, 101, 65]",
    "sombre": [
     0.909,
     0.923,
@@ -529,13 +540,13 @@
   },
   "Asphalt_01": {
    "rgb": [
-    87,
-    84,
-    80
+    69,
+    69,
+    65
    ],
    "grain": 0.3,
    "scale": 1,
-   "src": "reforger.recoil.org arland satmap, airfield service road (airfield shot, dark grey pixel class)",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [87, 84, 80]",
    "sombre": [
     0.942,
     0.942,
@@ -556,13 +567,13 @@
   },
   "Cobblestone_01_Wave": {
    "rgb": [
-    120,
-    114,
-    104
+    86,
+    84,
+    76
    ],
    "grain": 0.6,
    "scale": 1,
-   "src": "hand: between Asphalt_01 and Concrete_01",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [120, 114, 104]",
    "sombre": [
     0.779,
     0.821,
@@ -583,13 +594,13 @@
   },
   "Concrete_01": {
    "rgb": [
-    159,
-    151,
-    140
+    88,
+    84,
+    80
    ],
    "grain": 0.3,
    "scale": 2,
-   "src": "reforger.recoil.org arland satmap, airfield runway/apron (airfield shot, light grey pixel class)",
+   "src": "MGP 02/12/2026 : rendu vanilla (Everon) ; avant [159, 151, 140]",
    "sombre": [
     0.852,
     0.881,
@@ -610,13 +621,13 @@
   },
   "Concrete_02": {
    "rgb": [
-    165,
-    158,
-    148
+    87,
+    83,
+    79
    ],
    "grain": 0.3,
    "scale": 2,
-   "src": "hand: Concrete_01 +4%",
+   "src": "MGP 02/12/2026 : rendu vanilla (Arland) ; avant [165, 158, 148]",
    "sombre": [
     0.92,
     0.952,
@@ -639,43 +650,43 @@
    "grain": 1.1,
    "scale": 5,
    "rgb": [
-    54,
-    60,
-    38
+    41,
+    47,
+    31
    ],
-   "src": "hand: = ForestConiferous_01_Base",
+   "src": "MGP 02/12/2026 : rendu vanilla ForestDeciduous_01_Base (Everon) ; sol des forêts tempérées : vert sombre d'Everon ; avant [54, 60, 38]",
    "sombre": [
-    0.817,
-    0.897,
-    0.817
+    0.854,
+    0.851,
+    0.839
    ],
    "clair": [
-    1.108,
-    1.09,
-    1.117
+    1.171,
+    1.17,
+    1.194
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Arland, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla ForestDeciduous_01_Base (Everon, 02/12/2026)"
   },
   "ForestConiferous_02": {
    "grain": 1.1,
    "scale": 5,
    "rgb": [
-    54,
-    60,
-    38
+    41,
+    47,
+    31
    ],
-   "src": "hand: = ForestConiferous_01_Base",
+   "src": "MGP 02/12/2026 : rendu vanilla ForestDeciduous_01_Base (Everon) ; sol des forêts tempérées : vert sombre d'Everon ; avant [54, 60, 38]",
    "sombre": [
-    0.829,
-    0.83,
+    0.854,
+    0.851,
     0.839
    ],
    "clair": [
-    1.195,
+    1.171,
     1.17,
     1.194
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "src_teintes": "rapports sombre/clair du rendu vanilla ForestDeciduous_01_Base (Everon, 02/12/2026)",
    "middle": "Dirt_01_Middle_BCR",
    "middle_color": [
     0.144,
@@ -687,22 +698,22 @@
    "grain": 1.1,
    "scale": 5,
    "rgb": [
-    60,
-    72,
-    38
+    41,
+    47,
+    31
    ],
-   "src": "hand: ForestDeciduous_01_Base greener (tropical)",
+   "src": "MGP 02/12/2026 : rendu vanilla ForestDeciduous_01_Base (Everon) ; sol des forêts tempérées : vert sombre d'Everon ; avant [60, 72, 38]",
    "sombre": [
     0.854,
     0.851,
     0.839
    ],
    "clair": [
-    1.195,
-    1.191,
-    1.226
+    1.171,
+    1.17,
+    1.194
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "src_teintes": "rapports sombre/clair du rendu vanilla ForestDeciduous_01_Base (Everon, 02/12/2026)",
    "middle": "Dirt_01_Middle_BCR",
    "middle_color": [
     0.171,
@@ -714,38 +725,49 @@
    "grain": 0.9,
    "scale": 3,
    "rgb": [
-    80,
-    84,
-    46
+    41,
+    47,
+    31
    ],
-   "src": "hand: between Grass_02 and forest canopy",
+   "src": "MGP 02/12/2026 : rendu vanilla ForestDeciduous_01_Base (Everon) ; sol des forêts tempérées : vert sombre d'Everon ; avant [80, 84, 46]",
    "middle": "Dirt_01_Middle_BCR",
    "middle_color": [
     0.125,
     0.087,
     0.056
-   ]
+   ],
+   "sombre": [
+    0.854,
+    0.851,
+    0.839
+   ],
+   "clair": [
+    1.171,
+    1.17,
+    1.194
+   ],
+   "src_teintes": "rapports sombre/clair du rendu vanilla ForestDeciduous_01_Base (Everon, 02/12/2026)"
   },
   "ForestClearing_Coniferous_01": {
    "grain": 0.9,
    "scale": 3,
    "rgb": [
-    74,
-    78,
-    45
+    41,
+    47,
+    31
    ],
-   "src": "hand: between Grass_02 and conifer canopy",
+   "src": "MGP 02/12/2026 : rendu vanilla ForestDeciduous_01_Base (Everon) ; sol des forêts tempérées : vert sombre d'Everon ; avant [74, 78, 45]",
    "sombre": [
-    0.828,
-    0.907,
-    0.821
+    0.854,
+    0.851,
+    0.839
    ],
    "clair": [
-    1.138,
-    1.107,
-    1.161
+    1.171,
+    1.17,
+    1.194
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Arland, 02/12/2026)",
+   "src_teintes": "rapports sombre/clair du rendu vanilla ForestDeciduous_01_Base (Everon, 02/12/2026)",
    "middle": "Dirt_01_Middle_BCR",
    "middle_color": [
     0.159,
@@ -757,21 +779,32 @@
    "grain": 0.6,
    "scale": 1,
    "rgb": [
-    120,
-    114,
-    104
+    86,
+    84,
+    76
    ],
-   "src": "hand: = Cobblestone_01_Wave"
+   "src": "MGP 02/12/2026 : rendu vanilla Cobblestone_01_Wave (Everon) ; avant [120, 114, 104]",
+   "sombre": [
+    0.779,
+    0.821,
+    0.697
+   ],
+   "clair": [
+    1.174,
+    1.179,
+    1.276
+   ],
+   "src_teintes": "rapports sombre/clair du rendu vanilla Cobblestone_01_Wave (Everon, 02/12/2026)"
   },
   "Debris_Rock_01_V2": {
    "grain": 1,
    "scale": 2,
    "rgb": [
-    123,
-    118,
-    109
+    81,
+    79,
+    73
    ],
-   "src": "hand: = Debris_Rock_01",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; avant [123, 118, 109]",
    "sombre": [
     0.889,
     0.886,
@@ -788,11 +821,11 @@
    "grain": 0.8,
    "scale": 3,
    "rgb": [
-    106,
-    112,
-    85
+    65,
+    68,
+    51
    ],
-   "src": "enfumap.com kolguyev fogless satellite, west shore near Gorshkovo (pixel-class median), open grass",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; avant [106, 112, 85]",
    "sombre": [
     0.877,
     0.912,
@@ -809,11 +842,11 @@
    "grain": 0.8,
    "scale": 3,
    "rgb": [
-    95,
-    100,
-    76
+    66,
+    69,
+    46
    ],
-   "src": "hand: Grass_01_aut x0.9",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; avant [95, 100, 76]",
    "sombre": [
     0.924,
     0.942,
@@ -830,31 +863,53 @@
    "grain": 1.1,
    "scale": 5,
    "rgb": [
-    48,
-    54,
-    42
+    96,
+    83,
+    70
    ],
-   "src": "enfumap.com kolguyev fogless satellite, west shore near Gorshkovo (pixel-class median), canopy (40,48,40 incl. shadow) lifted slightly"
+   "src": "MGP 02/12/2026 : rendu vanilla ForestConiferous_02_aut (Cain) ; forêt d'automne ; avant [48, 54, 42]",
+   "sombre": [
+    0.906,
+    0.952,
+    0.929
+   ],
+   "clair": [
+    1.031,
+    1.024,
+    1.043
+   ],
+   "src_teintes": "rapports sombre/clair du rendu vanilla ForestConiferous_02_aut (Cain, 02/12/2026)"
   },
   "ForestConiferous_01_Base_aut": {
    "grain": 1.1,
    "scale": 5,
    "rgb": [
-    42,
-    49,
-    40
+    96,
+    83,
+    70
    ],
-   "src": "enfumap.com kolguyev fogless satellite, west shore near Gorshkovo (pixel-class median), dark canopy class"
+   "src": "MGP 02/12/2026 : rendu vanilla ForestConiferous_02_aut (Cain) ; forêt d'automne ; avant [42, 49, 40]",
+   "sombre": [
+    0.906,
+    0.952,
+    0.929
+   ],
+   "clair": [
+    1.031,
+    1.024,
+    1.043
+   ],
+   "src_teintes": "rapports sombre/clair du rendu vanilla ForestConiferous_02_aut (Cain, 02/12/2026)"
   },
   "ForestConiferous_02_aut": {
    "grain": 1.1,
    "scale": 5,
    "rgb": [
-    42,
-    49,
-    40
+    96,
+    83,
+    70
    ],
-   "src": "hand: = ForestConiferous_01_Base_aut",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; forêt d'automne ; avant [42, 49, 40]",
    "sombre": [
     0.906,
     0.952,
@@ -871,11 +926,11 @@
    "grain": 0.9,
    "scale": 3,
    "rgb": [
-    80,
-    85,
+    84,
+    75,
     66
    ],
-   "src": "hand: between Grass_02_aut and the aut canopy",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; forêt d'automne ; avant [80, 85, 66]",
    "sombre": [
     0.917,
     0.907,
@@ -892,11 +947,11 @@
    "grain": 0.9,
    "scale": 3,
    "rgb": [
-    96,
-    84,
-    72
+    81,
+    72,
+    58
    ],
-   "src": "hand: Heather_01 browner",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; avant [96, 84, 72]",
    "sombre": [
     0.901,
     0.931,
@@ -913,11 +968,11 @@
    "grain": 0.8,
    "scale": 3,
    "rgb": [
-    96,
-    100,
-    78
+    81,
+    77,
+    60
    ],
-   "src": "hand: Grass_01_aut x0.9, greyer",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; avant [96, 100, 78]",
    "sombre": [
     0.877,
     0.909,
@@ -940,11 +995,11 @@
    "grain": 0.8,
    "scale": 3,
    "rgb": [
-    100,
-    100,
-    82
+    88,
+    84,
+    65
    ],
-   "src": "hand: Grass_01_aut greyer",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; avant [100, 100, 82]",
    "sombre": [
     0.886,
     0.881,
@@ -961,11 +1016,11 @@
    "grain": 0.8,
    "scale": 3,
    "rgb": [
-    110,
-    106,
-    86
+    88,
+    78,
+    53
    ],
-   "src": "hand: Grass_01_aut, drier",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; avant [110, 106, 86]",
    "sombre": [
     0.932,
     0.91,
@@ -980,49 +1035,82 @@
   },
   "ZI_Rock_01": {
    "rgb": [
-    79.2,
-    76.2,
-    71.39999999999999
+    73,
+    71,
+    66
    ],
    "grain": 1,
    "scale": 2,
-   "src": "MGP 30/11 : comme Rock_01 (même middle)"
+   "src": "MGP 02/12/2026 : Rock_01 (même middle) × MiddleColor [1, 1, 1] en couleur linéaire ; avant [79, 76, 71]",
+   "sombre": [
+    0.808,
+    0.817,
+    0.803
+   ],
+   "clair": [
+    1.205,
+    1.225,
+    1.258
+   ],
+   "src_teintes": "= Rock_01"
   },
   "MountainGrass_03": {
    "rgb": [
-    74,
-    77,
-    50
+    90,
+    85,
+    67
    ],
    "grain": 0.8,
    "scale": 3,
-   "src": "MGP 30/11 : comme MountainGrass_02"
+   "src": "MGP 02/12/2026 : rendu vanilla MountainGrass_01 (Everon) ; avant [74, 77, 50]",
+   "sombre": [
+    0.878,
+    0.882,
+    0.881
+   ],
+   "clair": [
+    1.089,
+    1.059,
+    1.09
+   ],
+   "src_teintes": "rapports sombre/clair du rendu vanilla MountainGrass_01 (Everon, 02/12/2026)"
   },
   "Rock_02": {
    "rgb": [
-    79.2,
-    76.2,
-    71.39999999999999
+    73,
+    71,
+    66
    ],
    "grain": 1,
    "scale": 2,
-   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : = Rock_01 (même middle Debris_Rock_01, mêmes teintes)",
+   "src": "MGP 02/12/2026 : rendu vanilla Rock_01 (Everon) ; avant [79, 76, 71]",
    "middle": "Debris_Rock_01_Middle_BCR",
    "middle_color": [
     1.0,
     1.0,
     1.0
-   ]
+   ],
+   "sombre": [
+    0.808,
+    0.817,
+    0.803
+   ],
+   "clair": [
+    1.205,
+    1.225,
+    1.258
+   ],
+   "src_teintes": "rapports sombre/clair du rendu vanilla Rock_01 (Everon, 02/12/2026)"
   },
   "Grass_03_default": {
    "rgb": [
-    68,
-    71,
-    49
+    67,
+    69,
+    44
    ],
    "grain": 0.8,
    "scale": 3,
-   "src": "MGP 02/12/2026, cohérence des middles (sonde des .emat) : = Grass_03 (même middle Grass_03, mêmes teintes)",
+   "src": "MGP 02/12/2026 : = Grass_03 (même middle) ; avant [68, 71, 49]",
    "sombre": [
     0.806,
     0.899,
@@ -1043,43 +1131,76 @@
   },
   "ZI_Crop_Field_02": {
    "rgb": [
-    155,
-    140,
-    97
+    100,
+    90,
+    67
    ],
    "grain": 0.5,
    "scale": 3,
-   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Crop_Field_01 x MiddleColor 0.827 0.851 0.937 (même middle Crop_Field_01)"
+   "src": "MGP 02/12/2026 : Crop_Field_01 (même middle) × MiddleColor [0.827, 0.851, 0.937] en couleur linéaire ; avant [155, 140, 97]",
+   "sombre": [
+    0.862,
+    0.866,
+    0.855
+   ],
+   "clair": [
+    1.138,
+    1.144,
+    1.159
+   ],
+   "src_teintes": "= Crop_Field_01"
   },
   "ZI_Crop_Field_04": {
    "rgb": [
-    164,
-    139,
-    95
+    105,
+    89,
+    66
    ],
    "grain": 0.5,
    "scale": 3,
-   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Crop_Field_01 x MiddleColor 0.933 0.827 0.902 (même middle Crop_Field_01)"
+   "src": "MGP 02/12/2026 : Crop_Field_01 (même middle) × MiddleColor [0.933, 0.827, 0.902] en couleur linéaire ; avant [164, 139, 95]",
+   "sombre": [
+    0.862,
+    0.866,
+    0.855
+   ],
+   "clair": [
+    1.138,
+    1.144,
+    1.159
+   ],
+   "src_teintes": "= Crop_Field_01"
   },
   "zi_Dirt_04": {
    "rgb": [
-    145,
-    129,
-    86
+    93,
+    82,
+    58
    ],
    "grain": 0.5,
    "scale": 3,
-   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Crop_Field_01 x MiddleColor 0.710 0.710 0.710 (même middle Crop_Field_01)"
+   "src": "MGP 02/12/2026 : Crop_Field_01 (même middle) × MiddleColor [0.71, 0.71, 0.71] en couleur linéaire ; avant [145, 129, 86]",
+   "sombre": [
+    0.862,
+    0.866,
+    0.855
+   ],
+   "clair": [
+    1.138,
+    1.144,
+    1.159
+   ],
+   "src_teintes": "= Crop_Field_01"
   },
   "Debris_Coal_02": {
    "rgb": [
-    41,
-    39,
-    38
+    36,
+    34,
+    30
    ],
    "grain": 0.6,
    "scale": 3,
-   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : rendu de près en jeu (Zimnitrita, 63,60,59) / 1,55 (rapport rendu / palette mesuré sur Grass_03 dans la même scène)",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; avant [41, 39, 38]",
    "sombre": [
     0.861,
     0.853,
@@ -1100,13 +1221,13 @@
   },
   "Debris_Coal_01": {
    "rgb": [
-    29,
-    28,
-    29
+    27,
+    26,
+    24
    ],
    "grain": 0.6,
    "scale": 3,
-   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Debris_Coal_02 x MiddleColor 0.231 0.231 0.231 / 0,497 0,467 0,430 (même middle)",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; avant [29, 28, 29]",
    "sombre": [
     0.889,
     0.923,
@@ -1127,13 +1248,13 @@
   },
   "Debris_Coal_03": {
    "rgb": [
-    35,
-    34,
-    33
+    48,
+    47,
+    40
    ],
    "grain": 0.6,
    "scale": 3,
-   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : Debris_Coal_02 x MiddleColor 0.353 0.356 0.311 / 0,497 0,467 0,430 (même middle)",
+   "src": "MGP 02/12/2026 : rendu vanilla (Cain) ; avant [35, 34, 33]",
    "sombre": [
     0.854,
     0.851,
@@ -1157,57 +1278,57 @@
   {
    "match": "grass|meadow|moss|heather",
    "rgb": [
-    94,
-    98,
-    50
+    67,
+    69,
+    44
    ]
   },
   {
    "match": "forest|leaves|needle",
    "rgb": [
-    67,
-    66,
-    44
+    41,
+    47,
+    31
    ]
   },
   {
    "match": "asphalt|road|tarmac",
    "rgb": [
-    87,
-    84,
-    80
+    69,
+    69,
+    65
    ]
   },
   {
    "match": "concrete|cobble|paving|pavement|tile",
    "rgb": [
-    159,
-    151,
-    140
+    88,
+    84,
+    80
    ]
   },
   {
    "match": "rock|cliff|stone|pebble|gravel|debris|scree",
    "rgb": [
-    145,
-    139,
-    128
+    73,
+    71,
+    66
    ]
   },
   {
    "match": "sand|beach|seabed|shore",
    "rgb": [
-    135,
-    126,
-    99
+    77,
+    74,
+    55
    ]
   },
   {
    "match": "dirt|mud|soil|field|crop|farm|path|track",
    "rgb": [
-    133,
-    119,
-    88
+    75,
+    71,
+    64
    ]
   }
  ],
