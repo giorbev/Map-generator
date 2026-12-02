@@ -23,7 +23,13 @@
     1.422,
     1.486
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "SeaBed_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "BeachGrass_01": {
    "rgb": [
@@ -44,7 +50,13 @@
     1.122,
     1.2
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "BeachGrass_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Grass_01": {
    "rgb": [
@@ -65,7 +77,13 @@
     1.109,
     1.27
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Grass_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Grass_02": {
    "rgb": [
@@ -86,7 +104,13 @@
     1.094,
     1.162
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Grass_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Grass_03": {
    "rgb": [
@@ -107,7 +131,13 @@
     1.101,
     1.25
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Grass_03_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Grass_03_coastal": {
    "rgb": [
@@ -128,7 +158,13 @@
     1.103,
     1.25
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Arland, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Arland, 02/12/2026)",
+   "middle": "Grass_03_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "MountainGrass_01": {
    "rgb": [
@@ -149,7 +185,13 @@
     1.059,
     1.09
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Grass_Mountain_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "MountainGrass_02": {
    "rgb": [
@@ -180,7 +222,13 @@
     1.155,
     1.2
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Heather_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Rock_01": {
    "rgb": [
@@ -201,7 +249,13 @@
     1.225,
     1.258
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Debris_Rock_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Debris_Rock_01": {
    "rgb": [
@@ -222,7 +276,13 @@
     1.162,
     1.242
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Debris_Rock_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Pebbles_01": {
    "rgb": [
@@ -243,7 +303,13 @@
     1.045,
     1.036
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Pebbles_02_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Pebbles_02": {
    "rgb": [
@@ -264,7 +330,13 @@
     1.079,
     1.086
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Pebbles_02_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Dirt_01": {
    "rgb": [
@@ -285,7 +357,13 @@
     1.197,
     1.125
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Dirt_01_Middle_BCR",
+   "middle_color": [
+    0.175,
+    0.137,
+    0.095
+   ]
   },
   "Dirt_02": {
    "rgb": [
@@ -306,7 +384,13 @@
     1.099,
     1.119
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Dirt_01_Middle_BCR",
+   "middle_color": [
+    0.175,
+    0.123,
+    0.07
+   ]
   },
   "Dirt_03": {
    "rgb": [
@@ -327,7 +411,13 @@
     1.169,
     1.303
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Cain, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Cain, 02/12/2026)",
+   "middle": "Dirt_03_Middle_BCR",
+   "middle_color": [
+    0.262,
+    0.23,
+    0.192
+   ]
   },
   "ForestDeciduous_01_Base": {
    "rgb": [
@@ -348,7 +438,13 @@
     1.17,
     1.194
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Dirt_01_Middle_BCR",
+   "middle_color": [
+    0.188,
+    0.116,
+    0.085
+   ]
   },
   "ForestConiferous_01_Base": {
    "rgb": [
@@ -369,7 +465,13 @@
     1.17,
     1.194
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Dirt_01_Middle_BCR",
+   "middle_color": [
+    0.144,
+    0.103,
+    0.07
+   ]
   },
   "Crop_Field_01": {
    "rgb": [
@@ -390,7 +492,13 @@
     1.144,
     1.159
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Crop_Field_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Crop_Field_02": {
    "rgb": [
@@ -411,7 +519,13 @@
     1.046,
     1.041
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Crop_Field_02_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Asphalt_01": {
    "rgb": [
@@ -432,7 +546,13 @@
     1.058,
     1.077
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Asphalt_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Cobblestone_01_Wave": {
    "rgb": [
@@ -453,7 +573,13 @@
     1.179,
     1.276
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "WaveCobblestone_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Concrete_01": {
    "rgb": [
@@ -474,7 +600,13 @@
     1.107,
     1.1
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Concrete_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Concrete_02": {
    "rgb": [
@@ -495,7 +627,13 @@
     1.036,
     1.038
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Arland, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Arland, 02/12/2026)",
+   "middle": "Concrete_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "ForestPine_01_Base": {
    "grain": 1.1,
@@ -537,7 +675,13 @@
     1.17,
     1.194
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Dirt_01_Middle_BCR",
+   "middle_color": [
+    0.144,
+    0.103,
+    0.07
+   ]
   },
   "ForestDeciduous_02": {
    "grain": 1.1,
@@ -558,7 +702,13 @@
     1.191,
     1.226
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Dirt_01_Middle_BCR",
+   "middle_color": [
+    0.171,
+    0.14,
+    0.07
+   ]
   },
   "ForestClearing_Deciduous_01": {
    "grain": 0.9,
@@ -568,7 +718,13 @@
     84,
     46
    ],
-   "src": "hand: between Grass_02 and forest canopy"
+   "src": "hand: between Grass_02 and forest canopy",
+   "middle": "Dirt_01_Middle_BCR",
+   "middle_color": [
+    0.125,
+    0.087,
+    0.056
+   ]
   },
   "ForestClearing_Coniferous_01": {
    "grain": 0.9,
@@ -589,7 +745,13 @@
     1.107,
     1.161
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Arland, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Arland, 02/12/2026)",
+   "middle": "Dirt_01_Middle_BCR",
+   "middle_color": [
+    0.159,
+    0.116,
+    0.084
+   ]
   },
   "Cobblestone_01_Wave_V2": {
    "grain": 0.6,
@@ -766,7 +928,13 @@
     1.091,
     1.117
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Cain, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Cain, 02/12/2026)",
+   "middle": "MountainGrass_01_Middle_aut_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "MountainGrass_02_aut": {
    "grain": 0.8,
@@ -838,7 +1006,13 @@
    ],
    "grain": 1,
    "scale": 2,
-   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : = Rock_01 (même middle Debris_Rock_01, mêmes teintes)"
+   "src": "MGP 01/12/2026, cohérence des middles (sonde des .emat) : = Rock_01 (même middle Debris_Rock_01, mêmes teintes)",
+   "middle": "Debris_Rock_01_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "Grass_03_default": {
    "rgb": [
@@ -859,7 +1033,13 @@
     1.101,
     1.25
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Everon, 02/12/2026)",
+   "middle": "Grass_03_Middle_BCR",
+   "middle_color": [
+    1.0,
+    1.0,
+    1.0
+   ]
   },
   "ZI_Crop_Field_02": {
    "rgb": [
@@ -910,7 +1090,13 @@
     1.382,
     1.3
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Cain, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Cain, 02/12/2026)",
+   "middle": "Debris_Coal_02_Middle_BCR",
+   "middle_color": [
+    0.497,
+    0.467,
+    0.43
+   ]
   },
   "Debris_Coal_01": {
    "rgb": [
@@ -931,7 +1117,13 @@
     1.692,
     1.5
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Cain, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Cain, 02/12/2026)",
+   "middle": "Debris_Coal_02_Middle_BCR",
+   "middle_color": [
+    0.231,
+    0.231,
+    0.231
+   ]
   },
   "Debris_Coal_03": {
    "rgb": [
@@ -952,7 +1144,13 @@
     1.468,
     1.375
    ],
-   "src_teintes": "rapports sombre/clair du rendu vanilla (Cain, 02/12/2026)"
+   "src_teintes": "rapports sombre/clair du rendu vanilla (Cain, 02/12/2026)",
+   "middle": "Debris_Coal_02_Middle_BCR",
+   "middle_color": [
+    0.353,
+    0.356,
+    0.311
+   ]
   }
  },
  "families": [

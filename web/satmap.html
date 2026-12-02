@@ -158,6 +158,7 @@ body{background:var(--bg-0);font-family:var(--font-body);color:var(--text);displ
     </table>
     <div style="display:flex;gap:12px;align-items:center;margin:8px 0 12px">
       <button class="btn-secondary" onclick="savePropre()" data-i18n="propre.save.btn">Enregistrer les couleurs</button>
+      <button class="btn-secondary" id="btn-propre-middles" onclick="middlesPropre()" data-i18n="propre.middles.btn">Couleurs des textures custom</button>
       <div id="propre-pal-status" class="hidden status"></div>
     </div>
 
@@ -707,6 +708,21 @@ function savePropre() {
     showStatus('propre-pal-status', res && res.ok ? 'ok' : 'err', res && res.ok ? (window._i18n.t('propre.saved') + ' (' + res.nb + ')') : (res ? res.error : ''));
     if (res && res.ok) { flashSaved(); loadPropre(); }
   });
+}
+function middlesPropre() {
+  var btn = document.getElementById('btn-propre-middles');
+  btn.disabled = true;
+  showStatus('propre-pal-status', 'ok', window._i18n.t('propre.middles.running'));
+  var port = parseInt(document.getElementById('propre-port').value), ter = parseInt(document.getElementById('propre-terrain').value);
+  window.pywebview.api.satmap_propre_couleurs_middles(port, ter).then(function(res) {
+    btn.disabled = false;
+    if (!res || !res.ok) { showStatus('propre-pal-status', 'err', res ? res.error : ''); return; }
+    var m = res.faites.length + ' ' + window._i18n.t('propre.middles.done');
+    if (res.gardees.length) m += ' | ' + window._i18n.t('propre.middles.kept') + ' ' + res.gardees.join(', ');
+    if (res.sans.length) m += ' | ' + window._i18n.t('propre.middles.none') + ' ' + res.sans.join(', ');
+    showStatus('propre-pal-status', res.sans.length ? 'err' : 'ok', m);
+    loadPropre();
+  }).catch(function(e) { btn.disabled = false; showStatus('propre-pal-status', 'err', String(e)); });
 }
 function pickPropreDir() {
   window.pywebview.api.pick_folder('satmap_propre_masques').then(function(res) { if (res && res.ok) loadPropre(); });

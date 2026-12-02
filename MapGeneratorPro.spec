@@ -55,6 +55,7 @@ a = Analysis(
         'terrain_algorithms',
         'terrain_analysis',
         'satmap_propre',
+        'palette_middles',
         'workbench_net',
         'masques_blocs',
         'carte_workbench',

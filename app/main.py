@@ -1880,8 +1880,11 @@ class Api:
                 if Image.open(p).getbbox() is None:
                     continue
                 rgb, grain, echelle, origine = sp.entree(c["palette"], p.stem)
+                rp = c["remplacements"].get(p.stem)
+                if rp is not None:
+                    origine = "middle" if str(rp.get("src", "")).startswith("middle") else "projet"
                 res["surfaces"].append({"nom": p.stem, "rgb": [round(v) for v in rgb], "grain": grain, "echelle": echelle,
-                                        "origine": "projet" if p.stem in c["remplacements"] else origine})
+                                        "origine": origine})
             for nom in (sp.NOM_RELIEF, sp.NOM_PLAT):
                 if (c["sortie"] / nom).exists():
                     res.setdefault("sorties", []).append(str(c["sortie"] / nom))
@@ -1934,6 +1937,55 @@ class Api:
             self._log(f"[SATMAP PROPRE] Échec de l'export : {e}")
             return {"ok": False, "error": str(e)}
 
+    def satmap_propre_couleurs_middles(self, port: int, terrain: int) -> dict:
+        """Couleurs des surfaces du terrain absentes de la palette (textures de mod), calculées d'après leur texture
+        middle (palette_middles.py), écrites dans la palette du projet. Une couleur retouchée à la main est gardée."""
+        if not _session["current_project_path"]:
+            return {"ok": False, "error": "Aucun projet ouvert"}
+        try:
+            import satmap_propre as sp
+            import palette_middles as pm
+            c = self._satmap_propre_contexte()
+            defaut = sp.charger_palette(sp.PALETTE_DEFAUT)
+            self._log(f"[SATMAP PROPRE] Couleurs des textures hors palette d'après leur middle (port {port})")
+            dossier_mod = (c["data"].get("paths") or {}).get("addon_reforger") or None
+            # liste des matériaux : Workbench ouvert, sinon la dernière lue (surfaces.json, écrit à l'export des masques)
+            emats = None
+            try:
+                import workbench_net
+                emats = workbench_net.appeler(int(port), "GetSurfaceMaterials", {"terrainIndex": int(terrain)}, 60)["materials"]
+            except Exception as e:
+                f_surf = c["proj"] / "surfaces.json"
+                emats = json.loads(f_surf.read_text(encoding="utf-8")).get("emat") if f_surf.exists() else None
+                if not emats:
+                    raise
+                self._log(f"[SATMAP PROPRE] Workbench injoignable ({e}) : surfaces lues dans surfaces.json")
+            props = pm.proposer(int(port), int(terrain), defaut, self._log, dossier_mod=dossier_mod, emats=emats)
+            rempl = dict(c["remplacements"])
+            faites, gardees, sans = [], [], []
+            for p in props:
+                if p["rgb"] is None:
+                    sans.append(f"{p['nom']} ({p['detail']})")
+                    continue
+                avant = rempl.get(p["nom"])
+                if avant and not str(avant.get("src", "")).startswith("middle"):
+                    gardees.append(p["nom"])
+                    continue
+                e = {"rgb": [int(round(v)) for v in p["rgb"]], "grain": 0.8, "scale": 3.0,
+                     "src": f"middle ({p['origine']}) : {p['detail']}"}
+                if p["sombre"] and p["clair"]:
+                    e["sombre"], e["clair"] = p["sombre"], p["clair"]
+                rempl[p["nom"]] = e
+                faites.append(p["nom"])
+            if rempl:
+                c["fichier_palette"].write_text(json.dumps(rempl, indent=1, ensure_ascii=False), encoding="utf-8")
+            self._log(f"[SATMAP PROPRE] {len(faites)} couleur(s) calculée(s), {len(gardees)} retouche(s) gardée(s), "
+                      f"{len(sans)} sans middle lisible")
+            return {"ok": True, "faites": faites, "gardees": gardees, "sans": sans}
+        except Exception as e:
+            self._log(f"[SATMAP PROPRE] Échec du calcul des couleurs : {e}")
+            return {"ok": False, "error": str(e)}
+
     def satmap_propre_palette(self, surfaces: list) -> dict:
         """Enregistre les couleurs modifiées du projet : [{nom, rgb, grain, echelle}] ; une entrée égale au défaut est retirée."""
         if not _session["current_project_path"]:
@@ -1946,11 +1998,14 @@ class Api:
             for s in surfaces:
                 nom = s["nom"]
                 e = {"rgb": [int(v) for v in s["rgb"]], "grain": float(s["grain"]), "scale": float(s["echelle"])}
+                avant = rempl.get(nom, {})
                 rgb0, g0, e0, _ = sp.entree(defaut, nom)
-                if [round(v) for v in rgb0] == e["rgb"] and g0 == e["grain"] and e0 == e["scale"]:
+                if [round(v) for v in rgb0] == e["rgb"] and g0 == e["grain"] and e0 == e["scale"] and "sombre" not in avant:
                     rempl.pop(nom, None)
-                else:
-                    rempl[nom] = e
+                elif [round(v) for v in avant.get("rgb", [])] != e["rgb"] or avant.get("grain") != e["grain"] \
+                        or avant.get("scale") != e["scale"]:
+                    # entrée retouchée à la main : ses teintes (sombre, clair) restent, son origine devient « projet »
+                    rempl[nom] = {**avant, **e, "src": "projet (retouche)"}
             if rempl:
                 c["fichier_palette"].write_text(json.dumps(rempl, indent=1, ensure_ascii=False), encoding="utf-8")
             elif c["fichier_palette"].exists():
