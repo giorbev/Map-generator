@@ -7,10 +7,15 @@ relief, la heightmap du projet.
 
 Méthode (Ben, Reforger Mapper, licence MIT ; réécrite pour MGP, voir data/satmap_propre/palette.json) :
   1. chaque masque est ramené à la taille de la satmap du monde (Workbench : Satellite Texture, Total) ;
-  2. chaque surface a une couleur sRGB, plus un détail procédural : bruit de valeurs sur 4 octaves (grilles tournées,
-     pas de motif répété), variation de luminosité sur ~60 m et dérive chaud/froid sur ~140 m ; graine fixe ;
+  2. chaque surface a une couleur sRGB (médiane) et, si la palette les donne, des facteurs « sombre » et « clair » (couleur médiane des 15 % de pixels
+     les plus sombres / les plus clairs, rapportée à la médiane) : la
+     teinte suit la clarté, comme dans les satmaps vanilla (herbe : vert sombre, jaune clair). Le détail est un bruit de
+     valeurs (grilles tournées, pas de motif répété, graine fixe) sur deux étages, comme mesuré sur les satmaps vanilla
+     le 02/12/2026 : grain fin de 1 à 4 m (~37 % de la variance) et grandes plaques de 100 m à 1 km (~50 %), peu entre
+     les deux. Le bruit place chaque pixel entre sombre, médiane et clair ;
   3. pixel = somme des couleurs pondérées par les poids ;
-  4. version relief : facteur d'éclairage 0,7..1,25 (soleil au nord-ouest, 45°) tiré des pentes de la heightmap.
+  4. version relief : léger facteur d'éclairage 0,9..1,1 (soleil au nord-ouest, 45°) tiré des pentes de la heightmap.
+     Les satmaps vanilla n'ont pas d'ombrage (le moteur éclaire déjà le relief) : la version plate est la référence.
 Sortie : satmap_propre_plat.png et satmap_propre_relief.png (validées en jeu sur ZBK le 30/11/2026).
 """
 
@@ -91,11 +96,12 @@ def _valeur(x, z, graine):
 _ROT = [(np.cos(a), np.sin(a)) for a in (0, 0.65, 1.3, 1.95)]
 
 
-def _fbm(x, z, echelle, graine):
-    """Bruit sur 4 octaves, de `echelle` m jusqu'à ~10 fois plus, chaque octave sur une grille tournée ; -1..1."""
+def _fbm(x, z, echelle, graine, octaves=4):
+    """Bruit sur `octaves` octaves, de `echelle` m à ~2,2^(octaves-1) fois plus, chaque octave sur une grille tournée ;
+    -1..1."""
     s, amp, norm, f = 0, 1.0, 0.0, 1.0 / echelle
     with np.errstate(over="ignore"):
-        for o in range(4):
+        for o in range(octaves):
             ca, sa = _ROT[o]
             s = s + (_valeur((x * ca - z * sa) * f, (x * sa + z * ca) * f, graine + o * 31) * 2 - 1) * amp
             norm += amp
@@ -104,24 +110,56 @@ def _fbm(x, z, echelle, graine):
     return s / norm
 
 
+# Étages du détail : (échelle m, octaves, décalage de graine, part de la variance). Mesure des satmaps vanilla
+# (02/12/2026, herbe d'Everon) : 37 % sous 4 m, ~13 % de 4 à 64 m, ~50 % au-delà de 100 m.
+_ETAGES = ((1.2, 2, 0, 0.37), (14.0, 2, 53, 0.13), (120.0, 4, 101, 0.50))
+_ECARTS = {}
+_ZQ = 1.44   # médiane des 15 % extrêmes d'une loi normale réduite : là, le pixel prend la couleur sombre / claire
+SOMBRE_DEFAUT, CLAIR_DEFAUT = [0.82] * 3, [1.18] * 3   # surface sans mesure : la clarté seule varie
+
+
+def _ecart(echelle, octaves):
+    """Écart-type du bruit d'un étage (estimé une fois sur un grand échantillon)."""
+    cle = (echelle, octaves)
+    if cle not in _ECARTS:
+        r = np.random.default_rng(7)
+        x, z = r.uniform(0, 3000 * echelle, 400000), r.uniform(0, 3000 * echelle, 400000)
+        _ECARTS[cle] = float(_fbm(x, z, echelle, 12345, octaves).std())
+    return _ECARTS[cle]
+
+
+def detail(x, z, echelle_fine, graine):
+    """Bruit du détail, d'écart-type ~1 : grain fin (échelle de la surface), étage moyen, grandes plaques."""
+    t = 0
+    for i, (ech, octv, dg, part) in enumerate(_ETAGES):
+        if i == 0:
+            ech = max(0.5, echelle_fine * 0.4)
+        t = t + np.sqrt(part) * _fbm(x, z, ech, graine + dg, octv) / _ecart(ech, octv)
+    return t
+
+
 def couleur(palette: dict, nom: str, x, z, graine: int):
-    """Couleur (n, 3) d'une surface aux points monde (x, z) : couleur de base × détail procédural."""
+    """Couleur (n, 3) d'une surface aux points monde (x, z) : entre ses couleurs sombre, médiane et claire selon le bruit
+    du détail ; grain règle l'amplitude (0,8 = celle des satmaps vanilla)."""
     c, grain, echelle, _ = entree(palette, nom)
-    n, large = _fbm(x, z, echelle, graine), _fbm(x, z, 60, graine + 101)
-    lum = 1 + grain * (0.22 * n + 0.06 * large)
-    teinte = 0.04 * grain * _fbm(x, z, 140, graine + 202)
-    return np.stack([c[0] * lum * (1 + teinte), c[1] * lum, c[2] * lum * (1 - teinte)], -1)
+    e = palette["surfaces"].get(nom.lower()) or {}
+    sombre = np.asarray(e.get("sombre", SOMBRE_DEFAUT), np.float64)
+    clair = np.asarray(e.get("clair", CLAIR_DEFAUT), np.float64)
+    k = np.clip(detail(x, z, echelle, graine) * (grain / 0.8) / _ZQ, -2.5, 2.5)[:, None]
+    f = np.where(k >= 0, 1 + k * (clair - 1), 1 - k * (sombre - 1))
+    return np.asarray(c, np.float64) * np.maximum(f, 0)
 
 
 def ombrage(H: np.ndarray, pas_m: float) -> np.ndarray:
-    """Facteur d'éclairage autour de 1 (0,7..1,25), soleil au nord-ouest à 45° ; H : hauteurs, ligne 0 = nord."""
+    """Facteur d'éclairage autour de 1 (0,9..1,1), soleil au nord-ouest à 45° ; H : hauteurs, ligne 0 = nord.
+    Léger : le moteur éclaire déjà le relief en jeu, et les satmaps vanilla n'ont pas d'ombrage."""
     Hp = np.pad(H, 1, mode="edge")
     dx = (Hp[1:-1, 2:] - Hp[1:-1, :-2]) / (2 * pas_m)
     dz = (Hp[:-2, 1:-1] - Hp[2:, 1:-1]) / (2 * pas_m)
     L = (-0.5, 0.7071, 0.5)
     n = np.sqrt(dx * dx + 1 + dz * dz)
     lit = (-dx * L[0] + L[1] - dz * L[2]) / n
-    return np.clip(1 + (lit - 0.7071) * 0.9, 0.7, 1.25)
+    return np.clip(1 + (lit - 0.7071) * 0.3, 0.9, 1.1)
 
 
 # ── Génération ───────────────────────────────────────────────────────────────────────────────────
