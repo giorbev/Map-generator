@@ -3,11 +3,13 @@ masques_blocs.py — textures de chaque bloc de tuile d'après les masques expor
 (ExportSurfaceMasks : un PNG 8 bits par surface, nommé comme son .emat, nord en haut ; poids 0 à 31 = masque >> 3),
 sans décoder les .ttile ni les _layer.
 
-Géométrie (vérifiée le 01/12/2026 sur ZBK, écart 1e-10 avec les _layer décodés) : masque de côté N = pas x grid_w + 1,
-tuile (tx, ty) = carré de surface_tile_px px qui commence à (tx x pas, ty x pas) une fois le masque retourné
-(ligne 0 = sud) ; les tuiles voisines se recouvrent de surface_tile_px - pas px, et la dernière déborde du masque
-d'autant moins 1 px (bord recopié). Bloc (bx, by) = carré de
-surface_tile_px / num_blk px dans la tuile, by = 0 au sud.
+Géométrie des blocs du Workbench (mesurée le 07/12/2026 sur ZBK : l'import de dossier refusait des blocs comptés
+autrement, voir docs/reprise/PHASE4_MASQUES.md § 12 de Reforger Mapper) : masque de côté N = pas x grid_w + 1 ; une fois
+le masque retourné (ligne 0 = sud), tuile (tx, ty) = les pas + 1 px depuis (tx x pas, ty x pas) ; bloc (bx, by) =
+pas / num_blk intervalles depuis (tx x pas + bx x pas / num_blk, ...), soit pas / num_blk + 1 px (128 sur ZBK : blocs
+de 127 au pas de 127), la dernière ligne et la dernière colonne partagées avec le bloc suivant ; by = 0 au sud.
+Jusqu'au 06/12/2026, ce module prenait des tuiles de surface_tile_px (512) px et des blocs de 128 px, décalés de 0 à
+3 px des vrais blocs (782 blocs « au-delà de 7 » sur ZBK au lieu d'un seul).
 
 Une passe sur les masques (scanner) donne :
   - le nombre de pixels de poids non nul de chaque surface dans chaque bloc (scan global, scan de zone) ;
@@ -26,14 +28,16 @@ POIDS_MAX = 31
 SCAN_FORMAT_VERSION = 2          # format de qtre_scan.json (lu par le Tile Diagnostic)
 
 
-def geometrie(cote: int, grid_w: int, tile_px: int, num_blk: int) -> dict:
-    """Pas entre tuiles, taille d'une tuile et d'un bloc dans un masque de côté `cote` px."""
+def geometrie(cote: int, grid_w: int, num_blk: int) -> dict:
+    """Pas entre tuiles, taille d'une tuile et d'un bloc dans un masque de côté `cote` px, comme le Workbench les
+    compte : tuile = pas + 1 px, bloc = pas / num_blk + 1 px (pas_bloc = pas / num_blk), voisins partageant une ligne
+    et une colonne."""
     if (cote - 1) % grid_w:
         raise ValueError(f"masque de {cote} px : (côté - 1) n'est pas un multiple de la grille ({grid_w} tuiles)")
     pas = (cote - 1) // grid_w
-    if pas > tile_px or tile_px - pas > 16 or tile_px % num_blk:
-        raise ValueError(f"masque de {cote} px incompatible avec des tuiles de {tile_px} px ({grid_w} tuiles)")
-    return {"cote": cote, "pas": pas, "tuile": tile_px, "bloc": tile_px // num_blk}
+    if pas % num_blk:
+        raise ValueError(f"masque de {cote} px : le pas des tuiles ({pas} px) n'est pas un multiple de {num_blk} blocs")
+    return {"cote": cote, "pas": pas, "tuile": pas + 1, "pas_bloc": pas // num_blk, "bloc": pas // num_blk + 1}
 
 
 def _signature(f: Path) -> str:
@@ -48,8 +52,9 @@ def _lire(f: Path) -> np.ndarray:
     return a[::-1]                                   # ligne 0 = sud, comme les tuiles
 
 
-def scanner(dossier: Path, cache: Path, grid_w: int, num_blk: int, tile_px: int, log=print) -> dict:
+def scanner(dossier: Path, cache: Path, grid_w: int, num_blk: int, tile_px: int = None, log=print) -> dict:
     """Comptes par bloc et cache des tuiles de chaque masque (recalculés seulement pour les PNG modifiés).
+    tile_px n'est plus utilisé (blocs du Workbench, voir l'en-tête) ; gardé pour les appels existants.
     Renvoie {"geo", "surfaces": [noms], "comptes": (S, grid_w, grid_w, num_blk, num_blk) int32 indexé
     [surface, ty, tx, by, bx], "source": {"n_files", "max_mtime"}}."""
     dossier, cache = Path(dossier), Path(cache)
@@ -62,26 +67,28 @@ def scanner(dossier: Path, cache: Path, grid_w: int, num_blk: int, tile_px: int,
     t0 = time.time()
     for i, f in enumerate(fichiers):
         sig_f, npz = cache / f"{f.stem}.sig", cache / f"{f.stem}.npz"
-        sig = f"{_signature(f)}:{grid_w}:{num_blk}:{tile_px}"
+        sig = f"{_signature(f)}:{grid_w}:{num_blk}:blocs-workbench"
         if sig_f.exists() and npz.exists() and sig_f.read_text() == sig:
             with np.load(npz) as z:
                 c, g = z["comptes"], json.loads(str(z["geo"]))
         else:
             m = _lire(f)
-            g = geometrie(m.shape[0], grid_w, tile_px, num_blk)
-            p, T, bs = g["pas"], g["tuile"], g["bloc"]
-            N = m.shape[0]
-            cols = np.minimum((np.arange(grid_w)[:, None] * p + np.arange(T)[None, :]).ravel(), N - 1)
+            g = geometrie(m.shape[0], grid_w, num_blk)
+            p, T, pb = g["pas"], g["tuile"], g["pas_bloc"]
+            debuts = (np.arange(grid_w)[:, None] * p + np.arange(num_blk)[None, :] * pb).ravel()   # colonne (tx, bx)
             c = np.zeros((grid_w, grid_w, num_blk, num_blk), np.int32)
             tuiles = {}
             for ty in range(grid_w):
-                if not m[ty * p:min(ty * p + T, N)].any():
+                bande = m[ty * p:ty * p + T]                     # la dernière tuile finit sur la dernière ligne
+                if not bande.any():
                     continue
-                bande = m[np.minimum(np.arange(ty * p, ty * p + T), N - 1)]
-                actif = (bande[:, cols] >= 8).reshape(num_blk, bs, grid_w, num_blk, bs)
-                c[ty] = actif.sum((1, 4)).transpose(1, 0, 2)          # (tx, by, bx)
+                actif = (bande >= 8).astype(np.int32)
+                lignes = np.stack([actif[by * pb:by * pb + pb + 1].sum(0) for by in range(num_blk)])   # (by, N)
+                cs = np.concatenate([np.zeros((num_blk, 1), np.int64), np.cumsum(lignes, 1)], 1)
+                blocs = cs[:, debuts + pb + 1] - cs[:, debuts]   # (by, tx x bx)
+                c[ty] = blocs.reshape(num_blk, grid_w, num_blk).transpose(1, 0, 2)                    # (tx, by, bx)
                 for tx in np.nonzero(c[ty].any((1, 2)))[0]:
-                    tuiles[f"t{ty}_{tx}"] = bande[:, cols[tx * T:(tx + 1) * T]]
+                    tuiles[f"t{ty}_{tx}"] = bande[:, tx * p:tx * p + T]
             np.savez_compressed(npz, comptes=c, geo=json.dumps(g), **tuiles)
             sig_f.write_text(sig)
             del m
@@ -127,7 +134,7 @@ def scan_json(res: dict, grid_w: int, num_blk: int, block_budget, version: int) 
     bs = res["geo"]["bloc"]
     return {"version": version, "origine": "masques", "generated_at": datetime.now().isoformat(),
             "grid_w": grid_w, "num_blk": num_blk, "block_budget": block_budget, "block_px": bs * bs,
-            "surfaces": res["surfaces"], "source": res["source"], "tiles": tuiles}
+            "tile_px": res["geo"]["tuile"], "surfaces": res["surfaces"], "source": res["source"], "tiles": tuiles}
 
 
 def poids_tuile(cache: Path, tx: int, ty: int) -> dict:
@@ -149,11 +156,12 @@ def _texte(img, t, xy, echelle, couleur, ep):
     cv2.putText(img, t, xy, cv2.FONT_HERSHEY_SIMPLEX, echelle, couleur, ep, cv2.LINE_AA)
 
 
-def _surfaces_bloc(poids: dict, bx: int, by: int, bs: int):
-    """[(nom, poids du bloc)] des surfaces de poids non nul dans le bloc, de la plus couvrante à la moins couvrante."""
+def _surfaces_bloc(poids: dict, bx: int, by: int, pb: int):
+    """[(nom, poids du bloc)] des surfaces de poids non nul dans le bloc (pb intervalles, pb + 1 px), de la plus
+    couvrante à la moins couvrante."""
     out = []
     for nom, w in poids.items():
-        b = w[by * bs:(by + 1) * bs, bx * bs:(bx + 1) * bs]
+        b = w[by * pb:by * pb + pb + 1, bx * pb:bx * pb + pb + 1]
         n = int((b > 0).sum())
         if n:
             out.append((n, nom, b))
@@ -166,7 +174,7 @@ def image_inspect(poids: dict, tx: int, ty: int, num_blk: int, seuil: float, pal
     import cv2
     from satmap_propre import entree
     T = next(iter(poids.values())).shape[0]
-    bs = T // num_blk
+    pb = (T - 1) // num_blk
     acc, tot = np.zeros((T, T, 3), np.float32), np.zeros((T, T), np.float32)
     for nom, w in poids.items():
         acc += w[..., None] * np.asarray(entree(palette, nom)[0][:3], np.float32)
@@ -186,7 +194,7 @@ def image_inspect(poids: dict, tx: int, ty: int, num_blk: int, seuil: float, pal
             x, y = bx * cell + 10, (num_blk - 1 - by) * cell + 30
             _texte(img, f"{lx},{ly}", (x, y), 0.7, (255, 255, 255), 2)
             y += 25
-            for nom, b in _surfaces_bloc(poids, bx, by, bs):
+            for nom, b in _surfaces_bloc(poids, bx, by, pb):
                 cov = float((b > 0).mean())
                 couleur = (255, 0, 0) if cov < seuil else ((0, 255, 0) if cov > 0.5 else (255, 255, 255))
                 _texte(img, f"{nom} {cov * 100:.0f}%", (x, y), 0.35, couleur, 1)
@@ -208,7 +216,7 @@ def image_poids(poids: dict, tx: int, ty: int, num_blk: int, sortie: Path) -> li
     couverture de chaque surface. Renvoie les lignes du journal (moyenne, min, max, couverture)."""
     import cv2
     T = next(iter(poids.values())).shape[0]
-    bs = T // num_blk
+    pb = (T - 1) // num_blk
     img = np.full((800, 800, 3), 40, np.uint8)
     cell = 800 // num_blk
     for i in range(1, num_blk):
@@ -221,7 +229,7 @@ def image_poids(poids: dict, tx: int, ty: int, num_blk: int, sortie: Path) -> li
             x, y = bx * cell, (num_blk - 1 - by) * cell
             _texte(img, f"{lx},{ly}", (x + 10, y + 22), 0.6, (255, 255, 255), 2)
             y += 45
-            for nom, b in _surfaces_bloc(poids, bx, by, bs):
+            for nom, b in _surfaces_bloc(poids, bx, by, pb):
                 w = np.round(b * POIDS_MAX)
                 a = w[w > 0]
                 moy, cov = float(a.mean()), a.size / w.size * 100

@@ -876,6 +876,8 @@ class Api:
         from masques_blocs import SCAN_FORMAT_VERSION, signature_source
         if data.get("version") != SCAN_FORMAT_VERSION or data.get("origine") != "masques" or "source" not in data:
             return True
+        if "tile_px" not in data:  # compté avant le 07/12/2026 avec les tuiles de 512 px, pas les blocs du Workbench
+            return True
         return signature_source(Path(data["source"]["masques"])) != data["source"]
 
     def get_satmap_b64(self) -> dict:
