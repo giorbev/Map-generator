@@ -176,6 +176,24 @@ def _ecoulement_d8(H, terre):
     return np.asarray(a, np.float32).reshape(n, n)
 
 
+def _maille(cache_npz, d) -> float:
+    """Taille de cellule (m) du cache : clé cellsize du .npz (atlas actuel), sinon terrain_meta.json posé à côté
+    (anciens caches), sinon 1 m avec un avertissement : une maille fausse multiplie les pentes d'autant."""
+    if "cellsize" in d.files:
+        return float(d["cellsize"])
+    meta = Path(cache_npz).with_name("terrain_meta.json")
+    try:
+        m = json.loads(meta.read_text(encoding="utf-8"))
+        cell = m.get("cellsize", (m.get("meta") or {}).get("cellsize"))
+        if cell:
+            return float(cell)
+    except (OSError, ValueError):
+        pass
+    print(f"[BIOME] ATTENTION : taille de cellule introuvable pour {cache_npz} (ni dans le cache, ni dans "
+          f"{meta.name}) : 1 m supposé, pentes fausses si la heightmap n'est pas à 1 m")
+    return 1.0
+
+
 def signaux(cache_npz, taille=4096) -> dict:
     """Signaux du terrain à taille x taille d'après le cache terrain_data.npz (nord en haut).
 
@@ -183,7 +201,7 @@ def signaux(cache_npz, taille=4096) -> dict:
     à la pente (versions récentes) : les dérivés absents sont alors calculés ici, à la taille de travail."""
     area = lambda a: cv2.resize(np.nan_to_num(np.asarray(a, np.float32)), (taille, taille), interpolation=cv2.INTER_AREA)
     with np.load(cache_npz, allow_pickle=True) as d:
-        cell = float(d["cellsize"]) if "cellsize" in d.files else 1.0
+        cell = _maille(cache_npz, d)
         cote_m = float(d["heightmap"].shape[0] - 1) * cell
         H = area(d["heightmap"])
         px = cote_m / taille
