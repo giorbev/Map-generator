@@ -4,7 +4,7 @@
       "Bash(python -c ' *)",
       "Bash(python -c \"import ast; ast.parse\\(open\\('app.py', encoding='utf-8'\\).read\\(\\)\\); print\\('app.py OK'\\)\")",
       "Bash(python -c \"from reforger_texture_budget import find_ttile_files, read_tmat_grid, render_tmat_rgb, mat_to_role; print\\('TMAT imports OK'\\)\")",
-      "Bash(Get-ChildItem \"I:\\\\Reforger_addons travail\\\\ZBK_repo\" -Depth 2)",
+      "Bash(Get-ChildItem \"D:\\\\projets_perso\\\\ZBK_Island\" -Depth 2)",
       "Bash(Select-Object FullName, Length)",
       "Bash(Format-Table -AutoSize)",
       "PowerShell(py \"h:\\\\logiciel perso\\\\Map generator\\\\analyze_ttile3.py\" 2>&1)",
@@ -12,7 +12,7 @@
       "Bash(python analyze_4mat2.py)",
       "Bash(python test_tmat_zbk.py)",
       "WebFetch(domain:enfusionengine.com)",
-      "Bash(Remove-Item \"I:\\\\Reforger_addons travail\\\\ZBK_repo\\\\worlds\\\\ZBK_terrain\\\\ZBK_terrain.terr.bak\")",
+      "Bash(Remove-Item \"D:\\\\projets_perso\\\\ZBK_Island\\\\worlds\\\\ZBK_terrain\\\\ZBK_terrain.terr.bak\")",
       "Bash(find \"P:/\" -name \"SeaBed_01.emat\" -o -name \"Rock_01.emat\" -o -name \"Pebbles_01.emat\" 2>/dev/null | head -10; find \"I:/\" -name \"SeaBed_01.emat\" -o -name \"Rock_01.emat\" 2>/dev/null | head -10)",
       "Read(//p//**)",
       "Read(//i//**)",
@@ -28,7 +28,7 @@
       "Bash(git -C \"H:/logiciel perso/Map generator\" rm project_manager.py)",
       "Bash(git -C \"H:/logiciel perso/Map generator\" rm -f project_manager.py)",
       "Bash(python -c \"import ast; ast.parse\\(open\\('app.py', encoding='utf-8'\\).read\\(\\)\\); print\\('OK'\\)\")",
-      "Bash(Get-ChildItem \"I:\\\\Reforger_addons travail\\\\ZBK_repo\\\\addons\\\\ZBK_Island\\\\Terrains\\\\Common\\\\Surfaces\\\\Data\" -Recurse -Include \"*.emat\",\"*.png\",\"*.jpg\",\"*.edds\")",
+      "Bash(Get-ChildItem \"D:\\\\projets_perso\\\\ZBK_Island\\\\addons\\\\ZBK_Island\\\\Terrains\\\\Common\\\\Surfaces\\\\Data\" -Recurse -Include \"*.emat\",\"*.png\",\"*.jpg\",\"*.edds\")",
       "Bash(Group-Object Extension)",
       "Bash(Select-Object Name, Count)",
       "PowerShell(Head -40)",
@@ -66,7 +66,7 @@
       "Bash(awk 'NR>=3199 && NR<=3580' \"h:\\\\logiciel perso\\\\Map generator\\\\app.py\")"
     ],
     "additionalDirectories": [
-      "I:\\Reforger_addons travail\\ZBK_repo\\worlds\\ZBK_terrain"
+      "D:\\projets_perso\\ZBK_Island\\worlds\\ZBK_terrain"
     ]
   }
 }

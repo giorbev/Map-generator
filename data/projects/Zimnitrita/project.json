@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "created_at": "2026-05-05T14:54:45",
-  "updated_at": "2026-10-02T17:43:26",
+  "updated_at": "2026-12-21T10:10:20",
   "project": {
     "name": "Zimnitrita",
     "author": "[otea] Giorbev",
@@ -17,10 +17,11 @@
     "exclusion_mask": "inputs/new_exclusion4.png",
     "gaea_flow": "inputs/flow_uint16.png",
     "gaea_deposit": "inputs/sediment_uint16.png",
-    "addon_reforger": "I:\\Reforger_addons travail\\Zimnitrita_map",
+    "addon_reforger": "D:\\zimnitrita\\Zimnitrita_map",
     "catalog_json": "inputs/catalog.json",
-    "data_dir": "I:\\Reforger_addons travail\\Zimnitrita_map\\World\\Zimnitrita\\Terrain\\.Data",
-    "satmap_v2": "outputs\\generated\\satmap_v2_textured_4097.png"
+    "data_dir": "D:\\zimnitrita\\Zimnitrita_map\\World\\Zimnitrita\\Terrain\\.Data",
+    "satmap_v2": "outputs\\generated\\satmap_v2_textured_4097.png",
+    "satmap_propre_masques": "D:\\zimnitrita\\Zimnitrita_map\\World\\Zimnitrita\\Terrain"
   },
   "pipeline_v5": {
     "params": {
@@ -43,7 +44,7 @@
     }
   },
   "pipeline_calibration": {
-    "updated": "2026-10-01T15:34:34.858378",
+    "updated": "2026-11-18T12:32:13.214361",
     "values": {
       "coastal_width": 40,
       "prairie_alt_max": 80,
@@ -56,5 +57,13 @@
   "num_blk": 4,
   "cell_size": 4.0,
   "tile_size_m": 512,
-  "surface_tile_px": 512
+  "surface_tile_px": 512,
+  "generation": {
+    "moteur": "classique"
+  },
+  "satmap_propre": {
+    "port": 5775,
+    "terrain": 0,
+    "graine": 1
+  }
 }
