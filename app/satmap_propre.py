@@ -34,6 +34,41 @@ PALETTE_DEFAUT = _RACINE / "data" / "satmap_propre" / "palette.json"
 NOM_PLAT = "satmap_propre_plat.png"
 NOM_RELIEF = "satmap_propre_relief.png"
 _BANDE = 512   # lignes de satmap calculées à la fois (mémoire)
+MARQUE_EXPORT = ".export_en_cours"      # posé dans le dossier des masques pendant leur export par le Workbench
+NOM_LISTE = "surfaces_du_terrain.json"  # écrit à la toute fin de l'export
+_CALME_S = 30   # un masque écrit il y a moins de 30 s : le Workbench est peut-être encore en train d'exporter
+
+
+def masques_incomplets(dossier: Path):
+    """None si les masques du dossier forment un export terminé, sinon la raison (texte) : export en cours ou
+    interrompu, masque écrit après la fin de l'export, masque de la liste absent, écriture trop récente.
+    Le 21/12/2026, une satmap générée pendant l'export (masques effacés puis réécrits un à un) laissait en noir
+    les surfaces pas encore réécrites (forêts, champs)."""
+    dossier = Path(dossier)
+    if (dossier / MARQUE_EXPORT).exists():
+        return ("export des masques en cours, ou interrompu (délai dépassé, erreur) : attendre la fin de l'export, "
+                "sinon le relancer")
+    pngs = list(dossier.glob("*.png"))
+    if not pngs:
+        return "aucun masque : exporter d'abord les masques depuis le Workbench"
+    dernier = max(p.stat().st_mtime for p in pngs)
+    if time.time() - dernier < _CALME_S:
+        return "un masque vient d'être écrit : le Workbench exporte peut-être encore, réessayer dans une minute"
+    liste = dossier / NOM_LISTE
+    if liste.exists():
+        if dernier > liste.stat().st_mtime + 1:
+            return ("des masques ont été écrits après la fin du dernier export (le Workbench a continué après un délai "
+                    "dépassé ?) : relancer l'export des masques")
+        try:
+            j = json.loads(liste.read_text(encoding="utf-8"))
+            vides = set(j.get("vides_effaces", []))
+            presents = {p.stem for p in pngs}
+            manquants = [s for s in j.get("surfaces", []) if s not in vides and s not in presents]
+        except (ValueError, OSError):
+            manquants = []
+        if manquants:
+            return f"{len(manquants)} masque(s) absent(s) ({', '.join(manquants[:5])}) : relancer l'export des masques"
+    return None
 
 
 # ── Informations du Workbench ────────────────────────────────────────────────────────────────────

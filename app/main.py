@@ -1904,6 +1904,9 @@ class Api:
             c = self._satmap_propre_contexte()
             dossier = c["masques"]
             dossier.mkdir(parents=True, exist_ok=True)
+            # marque retirée seulement à la fin d'un export réussi : tant qu'elle est là, la génération refuse
+            import satmap_propre as sp
+            (dossier / sp.MARQUE_EXPORT).write_text(datetime.now().strftime("%Y-%m-%d %H:%M:%S"), encoding="utf-8")
             # anciens masques retirés : une surface enlevée du terrain ne doit pas rester dans la satmap
             for p in dossier.glob("*.png"):
                 p.unlink()
@@ -1933,6 +1936,7 @@ class Api:
             (c["proj"] / "project.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
             if not ok or n == 0:
                 return {"ok": False, "error": f"Le Workbench n'a pas exporté les masques ({n} fichier(s))"}
+            (dossier / sp.MARQUE_EXPORT).unlink(missing_ok=True)
             self._log(f"[SATMAP PROPRE] {n} masques exportés")
             return {"ok": True, "nb": n, "vides": len(vides)}
         except Exception as e:
@@ -2030,6 +2034,10 @@ class Api:
             infos = sp.infos_workbench(c["data"].get("workbench_info_raw", ""))
             if not c["masques"].is_dir() or not any(c["masques"].glob("*.png")):
                 return {"ok": False, "error": "Aucun masque : exporter d'abord les masques depuis le Workbench"}
+            raison = sp.masques_incomplets(c["masques"])
+            if raison:
+                self._log(f"[SATMAP PROPRE] Génération refusée : {raison}")
+                return {"ok": False, "error": f"Masques incomplets : {raison}"}
             H, pas = None, None
             hm = _project_heightmap(c["proj"], c["data"])
             if hm:
