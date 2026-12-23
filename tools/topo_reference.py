@@ -77,6 +77,7 @@ def comparer(project_dir: Path, ref: str, label: str) -> int:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")      # console Windows (cp1252)
     args = sys.argv[1:]
     opt = lambda k, d: args[args.index(k) + 1].split(",") if k in args else d
     if len(args) >= 3 and args[0] == "enregistrer":

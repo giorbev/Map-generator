@@ -6,7 +6,7 @@ Le jeu dessine routes, bâtiments, courbes, quadrillage et noms par-dessus : l'i
 ce qu'il ne sait pas faire, les aplats et le relief. Charte originale inspirée du genre (validée en
 jeu sur deux cartes le 05/11/2026, import en Color Space = ToSRGB) :
 
-  papier    terrain découvert, crème, relief estompé discret (lumière nord-ouest)
+  papier    terrain découvert, crème, relief estompé (gdaldem multidirectionnel, relief.py), pas sur l'eau
   champs    poids des textures Crop_Field peintes dans les tuiles, aplat léger et limite de parcelle
   forêts    arbres des .layer (au moins un arbre pour 60 m² sur 15 m : ni haies ni arbres isolés)
             + textures de forêt peintes, liseré de lisière ; 3 verts selon la densité (arbres pour 100 m²
@@ -50,7 +50,6 @@ FORET_BORD = (120, 165, 100)
 DENSITES = (2.0, 3.0)                       # arbres pour 100 m² : clairsemé | moyen | dense
 EAU = (160, 200, 222)
 EAU_BORD = (70, 130, 175)
-OMBRE = 0.18                  # force de l'estompage du relief
 ARBRES_PAR_M2 = 1 / 60.0      # densité minimale d'une forêt
 BT_BATIMENTS = (0, 1)                       # EMapBuildingType : BT_BUILDING, BT_CASTLE_BUILDING (2 et 3 = murs)
 QUAI = (212, 210, 204)
@@ -326,13 +325,11 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
         P_, G_ = e["P"], e["G"]
         nb_port = int(len(G_))
 
-    # Relief estompé (lumière nord-ouest : seules les pentes à l'ombre s'assombrissent), sauf sur l'eau
-    gy, gx = np.gradient(Hs, px)
-    nz = 1.0 / np.sqrt(gx * gx + gy * gy + 1.0)
-    az, alt = np.radians(315), np.radians(45)
-    lx, ly, lz = np.cos(alt) * np.sin(az), np.cos(alt) * np.cos(az), np.sin(alt)
-    lam = np.clip((-gx * lx + gy * ly + lz) * nz / lz, 0, 1)
-    img *= (1.0 - OMBRE * (1.0 - lam))[..., None]
+    # Relief estompé (gdaldem multidirectionnel, relief.py), sauf sur l'eau
+    from relief import estompage
+    relief = estompage(H, side, size)
+    relief[eau == 1] = 1.0
+    img *= relief[..., None]
     talus = float(talus or 0)
     talus_ha = 0
     if talus > 0:

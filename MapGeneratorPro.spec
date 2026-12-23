@@ -55,6 +55,10 @@ a = Analysis(
         'legende',
         'talus',
         'quais',
+        'eau_fond',
+        'relief',
+        # GDAL (relief.py ; wheel de Christoph Gohlke, données GDAL/PROJ par le hook de pyinstaller-hooks-contrib)
+        'osgeo.gdal',
         'biomes_climat',
         'eau_layers',
         'bterr_reader',
