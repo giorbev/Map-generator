@@ -178,7 +178,7 @@ def calculer_talus(heights, side: float, eau: dict, port=None, log=print) -> lis
         dur = list(P[np.isin(G, ["dalle", "mur"])])
         sout = P[G == "soutenement"]
         if len(sout):
-            dur += list(sout[_soutenements_dans_l_eau(sout, _Grille(final, side))])
+            dur += list(sout[_soutenements_dans_l_eau(sout, _Grille(eau["eau"], side))])
         if dur:
             quais = _raster(np.array(dur), final.shape[0], side).astype(np.uint8)
             interdit |= cv2.dilate(quais, _disque(GARDE_QUAI, px)).astype(bool)
@@ -340,12 +340,15 @@ def calculer_quais(port, side: float, eau: dict, log=print) -> list:
     W = _Grille(final, side)
     libre = _Grille(final & ~_raster(P[np.isin(G, SOLIDES)], n, side), side)
 
-    # soutènements qui trempent dans l'eau : leur grande face qui regarde le plus d'eau
+    # soutènements qui trempent dans l'eau (avant son retrait sous les quais) : leur grande face qui regarde le
+    # plus d'eau dessinée
     sout = P[G == "soutenement"]
     faces = []
     if len(sout):
-        for q in sout[_soutenements_dans_l_eau(sout, W)]:
-            faces.append(_face_eau(q, W))
+        for q in sout[_soutenements_dans_l_eau(sout, _Grille(eau["eau"], side))]:
+            a, b = _face_eau(q, W)
+            if _regarde_l_eau(a, b, W):                     # sinon mur caché derrière une dalle de quai
+                faces.append((a, b))
     segs = _fusionner_alignes(_faces_cote_eau(P[np.isin(G, ["dalle", "mur"])], libre) + faces)
     escaliers = P[G == "escalier"]
     marches = shapely.union_all([shapely.Polygon(q) for q in escaliers]).buffer(ECART_ESCALIER) if len(escaliers) else None
@@ -390,6 +393,14 @@ def _faces_cote_eau(polys, libre):
                         out.append((p0, p1) if sg == 1 else (p1, p0))
                         d0 = None
     return out
+
+
+def _regarde_l_eau(a, b, W):
+    """Vrai si au moins la moitié des sondes (SONDES, à gauche de a → b) tombent dans l'eau dessinée."""
+    t = (b - a) / (np.hypot(*(b - a)) or 1)
+    dehors = np.array([-t[1], t[0]])
+    p = np.array([a + (b - a) * f + dehors * s for f in (0.2, 0.5, 0.8) for s in SONDES])
+    return W.lit(p[:, 0], p[:, 1]).mean() >= 0.5
 
 
 def _face_eau(q, W):

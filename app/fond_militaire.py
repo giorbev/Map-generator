@@ -324,9 +324,14 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
         nb_port = int(len(G_))
 
     # Relief estompé (gdaldem multidirectionnel, relief.py), sauf sur l'eau
+    from quais import disque
     from relief import estompage
     relief = estompage(H, side, size)
     relief[eau == 1] = 1.0
+    # ni sur la pente noyée cachée par un quai, avec 6 m de marge : la maille du terrain y étale la rupture de pente
+    cachee = ((e["eau"] == 1) & (eau == 0)).astype(np.uint8)
+    if cachee.any():
+        relief[cv2.dilate(cachee, disque(6, px)) == 1] = 1.0
     img *= relief[..., None]
     talus = float(talus or 0)
     talus_ha = 0

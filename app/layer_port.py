@@ -36,6 +36,9 @@ _SCALE = re.compile(r'^\s*scale\s+(\S+)')
 _PARENT = re.compile(r'^\s*\w+\s*:\s*"\{[0-9A-Fa-f]+\}([^"]+\.et)"')
 
 GENRES = ("dalle", "mur", "escalier", "bollard", "bois", "digue")
+# Retaining walls are wider at the foot, which is buried or under water: overhang of the model box beyond the
+# top of the wall, on each side (m, at scale 1, measured on the game models)
+PIED_SOUTENEMENT = {"concreteretainingwall_01": 0.46, "concreteretainingwall_02": 0.70}
 
 
 def genre_port(stem: str):
@@ -54,6 +57,13 @@ def genre_port(stem: str):
     if "pierconcrete" in s or re.fullmatch(r"pier_0\d.*", s):
         return "dalle"
     return None
+
+
+def _sans_pied(stem: str, boite) -> tuple:
+    """Boîte (x0, z0, x1, z1) d'un mur de soutènement ramenée au haut du mur, seul visible au bord de l'eau."""
+    x0, z0, x1, z1 = boite
+    pied = next((v for k, v in PIED_SOUTENEMENT.items() if stem.lower().startswith(k)), 0.0)
+    return x0, z0 + pied, x1, z1 - pied
 
 
 def famille_mur(stem: str):
@@ -199,11 +209,12 @@ def load_port(world_dir, cache_path=None, log=print) -> dict:
     Retourne {"ok", "genre" (n,) str, "poly" (n, 4, 2) coordonnées monde, "files", "cached"} ou {"ok": False, "error"}.
 
     Les murs de soutènement en béton (ConcreteRetainingWall_*, table des murs) sont ajoutés en genre
-    « soutenement » : quais de canal quand ils bordent l'eau, simples murs
+    « soutenement », sans leur pied élargi (_sans_pied) : quais de canal quand ils bordent l'eau, simples murs
     sinon (le fond militaire ne garde que ceux qui touchent l'eau).
     """
     table = dict(_table())
-    table.update({k: ("soutenement",) + tuple(v[1:]) for k, v in _table_murs().items() if "retainingwall" in k.lower()})
+    table.update({k: ("soutenement",) + _sans_pied(k, v[1:]) for k, v in _table_murs().items()
+                  if "retainingwall" in k.lower()})
     return _load(world_dir, table, lambda p: genre_port(Path(p).stem) is not None or "naval" in p.lower()
                  or "retainingwall" in p.lower(), cache_path, log)
 
@@ -222,7 +233,7 @@ def _load(world_dir, table, indice, cache_path, log) -> dict:
     files = sorted(world_dir.rglob("*.layer")) if world_dir.is_dir() else []
     if not files:
         return {"ok": False, "error": f"Aucun fichier .layer dans {world_dir}"}
-    sig = _signature(files) + f"|{len(table)}|echelle"           # « echelle » : caches d'avant le 23/12 périmés
+    sig = _signature(files) + f"|{len(table)}|echelle|sans_pied"  # caches d'avant le 24/12 périmés
     if cache_path is not None and Path(cache_path).is_file():
         try:
             with np.load(cache_path) as d:
