@@ -33,10 +33,6 @@ def find_satmap(generated_dir: Path):
     return max(cands, key=lambda p: p.stat().st_mtime) if cands else None
 
 
-def _resize(arr: np.ndarray, size: int, resample) -> np.ndarray:
-    return np.asarray(Image.fromarray(arr).resize((size, size), resample))
-
-
 def colorer_eau(f, heights, water=None, terrain_size_m=None, sea_rgb=SEA_RGB, log=print, port=None):
     """Mer (terrain sous 0 m) et lacs et rivières à la couleur de la mer du jeu sur l'image f (float, size x size x 3).
 
@@ -53,21 +49,19 @@ def colorer_eau(f, heights, water=None, terrain_size_m=None, sea_rgb=SEA_RGB, lo
     if heights is None:
         log("[TOPO] Altitudes absentes : mer non recolorée")
         return f, sea_pct, water_ha, quais
-    h = _resize(np.asarray(heights, dtype=np.float32), size, Image.BILINEAR)
+    from eau_fond import altitudes_fond, eau_du_fond
+    h = altitudes_fond(heights, size, "satellite")
     w = np.clip((0.5 - h) / 1.0, 0.0, 1.0)[..., None]           # 0 au-dessus de 0,5 m, 1 sous -0,5 m
     sea_pct = round(float((h < 0).mean()) * 100, 1)
-    m = None
-    if water and terrain_size_m:
-        from water_layers import water_mask
-        m = water_mask(water, heights, float(terrain_size_m), size)
-        water_ha = round(float(m.sum()) * (float(terrain_size_m) / size) ** 2 / 1e4, 1)
-    if port is not None and len(port["genre"]) and terrain_size_m:
-        from quais import emprises, retirer_eau
+    m = e = None
+    if terrain_size_m:
         side = float(terrain_size_m)
-        eau = (h < 0) if m is None else ((h < 0) | (m > 0))
-        eau = eau.astype(np.uint8)
-        P, G = emprises(port, eau, side, size)
-        final = retirer_eau(eau.copy(), P, G, side / size)
+        e = eau_du_fond(h, heights, water, port, side, size)
+        m = e["lacs"]
+        if m is not None:
+            water_ha = round(float(m.sum()) * (side / size) ** 2 / 1e4, 1)
+    if e is not None and e["P"] is not None:
+        P, G, eau, final = e["P"], e["G"], e["eau"], e["final"]
         terre = flou(((eau == 1) & (final == 0)).astype(np.float32))
         w = w * (1.0 - terre)
         if m is not None:

@@ -1615,7 +1615,7 @@ class Api:
     def generate_fond_topo(self, size: int = 4096, gamma: float = 0.7, contrast: float = 1.2,
                            saturation: float = 1.15, white: float = 0.12, water: bool = True,
                            style: str = "satellite", legende: bool = False,
-                           lang: str = "FR", talus: float = 0) -> dict:
+                           lang: str = "FR", talus: float = 0, traits_port: bool = True) -> dict:
         """Fond de la carte du jeu (topo), taille multiple de 4, avec une miniature (img_b64) en retour.
 
         style "satellite" : dernière satmap du projet, mer recolorée d'après le terrain (fond_topo_<size>.png) ;
@@ -1624,6 +1624,7 @@ class Api:
         legende (style militaire) :
         cartouche incrusté dans un coin libre, la légende seule est toujours écrite (legende_militaire.png) ;
         talus (style militaire) : seuil en degrés de l'ombrage des pentes fortes, 0 = sans (True = 30°).
+        traits_port (style militaire) : False = traits des quais, berges et pontons laissés aux lignes vectorielles.
         """
         if not _session["current_project_path"]:
             return {"ok": False, "error": "Aucun projet ouvert"}
@@ -1659,7 +1660,7 @@ class Api:
                 out = gen_dir / f"fond_topo_militaire_{size}.png"
                 res = self._fond_militaire(proj, rp, grid, data_dir, prefix["tile_prefix"], heights, bodies, out, size,
                                            bool(legende), str(lang or "FR"),
-                                           30.0 if talus is True else float(talus or 0))
+                                           30.0 if talus is True else float(talus or 0), bool(traits_port))
             elif realiste:
                 out = gen_dir / f"fond_topo_realiste_{size}.png"
                 res = self._fond_realiste(proj, rp, grid, satmap, heights, bodies, out, size)
@@ -1691,7 +1692,7 @@ class Api:
 
     def _fond_militaire(self, proj: Path, rp: dict, grid: dict, data_dir: Path, tile_prefix: str,
                         heights, bodies, out: Path, size: int, legende: bool = False,
-                        lang: str = "FR", talus: float = 0) -> dict:
+                        lang: str = "FR", talus: float = 0, traits_port: bool = True) -> dict:
         """Rassemble arbres et objets de port (.layer) du monde puis écrit le fond militaire."""
         from fond_militaire import generate_fond_militaire
         from layer_vegetation import load_vegetation
@@ -1705,7 +1706,7 @@ class Api:
                                        data_dir=data_dir, editor_dir=rp["editor_dir"], tile_prefix=tile_prefix,
                                        surfaces=rp["surfaces"], grid_w=grid["grid_w"], num_blk=grid["num_blk"],
                                        trees=veg if veg.get("ok") else None,
-                                       water=bodies, port=port, talus=talus,
+                                       water=bodies, port=port, talus=talus, traits_port=traits_port,
                                        legende=legende, lang=lang, log=self._log)
 
     def _port_layers(self, world_dir: Path, proj: Path):

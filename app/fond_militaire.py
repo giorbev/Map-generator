@@ -164,10 +164,12 @@ def _lisse(m, sigma_px):
     return cv2.GaussianBlur(m.astype(np.float32), (0, 0), max(sigma_px, 0.6))
 
 
-def _dessiner_port(img, polys, genres, eau, px):
+def _dessiner_port(img, polys, genres, eau, px, traits=True):
     """Quais, murs, escaliers, bollards, pontons et digues sur img (pixels), d'après la légende de l'équipe.
 
     polys : (n, 4, 2) emprises en pixels (colonne, ligne) ; eau : masque d'eau final (après retrait sous les quais).
+    traits : False = ni trait noir ni dents des quais, ni contour des pontons (dessinés en jeu par les lignes
+    vectorielles de la carte) ; aplats, escaliers et bollards restent.
     Le trait noir et les dents ne vont que du côté de l'eau libre : un bord est « côté eau » si au moins 3 sondes
     sur 4 (2, 4, 6, 8 m) y tombent dans l'eau hors quai.
     """
@@ -187,14 +189,15 @@ def _dessiner_port(img, polys, genres, eau, px):
             cv2.fillPoly(img, S(q), DIGUE, cv2.LINE_AA, shift=4)
         elif g == "bois":
             cv2.fillPoly(img, S(q), BOIS, cv2.LINE_AA, shift=4)
-            cv2.polylines(img, S(q), True, BOIS_BORD, 1, cv2.LINE_AA, shift=4)
+            if traits:
+                cv2.polylines(img, S(q), True, BOIS_BORD, 1, cv2.LINE_AA, shift=4)
     # 2. bords côté eau des quais et murs : trait noir épais + dents vers l'eau
     sondes = np.array([2.0, 4.0, 6.0, 8.0]) / px
     pas, dent = max(4.0 / px, 2.5), max(2.0 / px, 1.2)
     ep = max(1, int(round(1.5 / px)))
     segs = []
     for q, g in zip(polys, genres):
-        if g not in ("dalle", "mur"):
+        if not traits or g not in ("dalle", "mur"):
             continue
         for a, b in [(q[i], q[(i + 1) % 4]) for i in range(4)]:
             L = float(np.hypot(*(b - a)))
@@ -244,7 +247,7 @@ def _dessiner_port(img, polys, genres, eau, px):
 
 def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, data_dir=None, editor_dir=None,
                             tile_prefix="", surfaces=(), grid_w=32, num_blk=4, trees=None,
-                            water=None, port=None, talus=0, legende=False,
+                            water=None, port=None, talus=0, legende=False, traits_port=True,
                             lang="FR", log=print) -> dict:
     """Écrit le fond de carte militaire (PNG RGB, nord en haut, taille multiple de 4).
 
@@ -252,19 +255,21 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
     water : water_layers.load_water()["bodies"] ou None.
     port : layer_port.load_port (objets de port des .layer) ou None ;
     talus : seuil de pente en degrés de l'ombrage des pentes fortes (talus.py), 0 = sans ;
+    traits_port : False = traits des quais, des berges bétonnées et des pontons laissés aux lignes vectorielles de
+    la carte (lignes_carte.py) ; les aplats, l'eau retirée sous les quais, les escaliers et les bollards restent ;
     legende : cartouche de légende (legende.py, langue lang) incrusté dans le coin le plus couvert de mer, largeur
     10 % de l'image ; la légende seule est toujours écrite à côté (legende_militaire.png).
     Renvoie {"ok", "path", "size", "foret_ha", "foret_classes_ha" [clairsemé, moyen, dense], "champs_ha", "port",
     "talus_ha" (pentes au-delà du seuil), "water_ha", "sea_pct", "seconds"}.
     """
     t0 = time.time()
-    from water_layers import water_mask
+    from eau_fond import altitudes_fond, eau_du_fond
     size = max(4, int(size) // 4 * 4)
     side = float(terrain_size_m)
     px = side / size
     ha = lambda m: round(float(m.sum()) * px * px / 1e4)
     H = np.asarray(heights, dtype=np.float32)
-    Hs = cv2.resize(H, (size, size), interpolation=cv2.INTER_LINEAR)
+    Hs = altitudes_fond(H, size, "militaire")
     disk = lambda m: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (max(int(m / px), 1) * 2 + 1,) * 2)
 
     def zones(m, rayon_m, min_ha):
@@ -310,23 +315,16 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
     _trait(img, lisiere, FORET_BORD)
     foret_cl = [ha((foret == 1) & (classe == k)) for k in range(3)]
 
-    # Eau : mer + lacs et rivières
-    eau = Hs < 0
-    sea_pct = round(float(eau.mean()) * 100, 1)
-    water_ha = 0.0
-    if water:
-        wm = water_mask(water, H, side, size)
-        water_ha = round(float(wm.sum()) * px * px / 1e4, 1)
-        eau = eau | wm
-    eau = eau.astype(np.uint8)
-
-    # Ports : emprises en pixels ; l'eau sous les quais et le liseré d'eau derrière eux sont rendus à la terre
+    # Eau : mer + lacs et rivières ; ports : emprises en pixels, l'eau sous les quais et le liseré d'eau derrière
+    # eux sont rendus à la terre (eau_fond.py, commun aux trois styles et aux lignes vectorielles)
+    e = eau_du_fond(Hs, H, water, port, side, size)
+    sea_pct = round(float(e["mer"].mean()) * 100, 1)
+    water_ha = 0.0 if e["lacs"] is None else round(float(e["lacs"].sum()) * px * px / 1e4, 1)
+    eau = e["final"]
     nb_port = 0
-    if port is not None and len(port["genre"]):
-        from quais import emprises, retirer_eau
-        P_, G_ = emprises(port, eau, side, size)
+    if e["P"] is not None:
+        P_, G_ = e["P"], e["G"]
         nb_port = int(len(G_))
-        retirer_eau(eau, P_, G_, px)
 
     # Relief estompé (lumière nord-ouest : seules les pentes à l'ombre s'assombrissent), sauf sur l'eau
     gy, gx = np.gradient(Hs, px)
@@ -347,7 +345,7 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
     _poser(img, _lisse(eau, 1.5 / px), EAU, EAU_BORD, ep=1.2)
     if nb_port:
         berge = G_ == "berge"
-        if berge.any():
+        if berge.any() and traits_port:
             # berge bétonnée (légende : trait noir épais) : bord de l'eau le long des murs de soutènement
             mb = np.zeros((size, size), np.uint8)
             for q in P_[berge]:
@@ -356,7 +354,7 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
             bord = (cv2.morphologyEx(eau, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) == 1) & (eau == 0) & (mb == 1)
             bord = cv2.dilate(bord.astype(np.uint8), np.ones((2, 2), np.uint8)).astype(bool) & (eau == 0)
             img[bord] = QUAI_TRAIT
-        _dessiner_port(img, P_[~berge], G_[~berge], eau, px)
+        _dessiner_port(img, P_[~berge], G_[~berge], eau, px, traits_port)
 
     out = Path(output_path)
     from legende import dessiner_legende, placer_legende
