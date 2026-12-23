@@ -57,6 +57,8 @@ a = Analysis(
         'quais',
         'eau_fond',
         'relief',
+        'lignes_carte',
+        'shapely',
         # GDAL (relief.py ; wheel de Christoph Gohlke, données GDAL/PROJ par le hook de pyinstaller-hooks-contrib)
         'osgeo.gdal',
         'biomes_climat',
