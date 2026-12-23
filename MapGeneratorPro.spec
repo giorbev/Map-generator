@@ -24,6 +24,8 @@ a = Analysis(
         ('data/Textures_ArmaReforger/vanilla_base', 'data/Textures_ArmaReforger/vanilla_base'),
         # Règles des biomes climatiques (biomes_climat.py)
         ('data/biomes_climat', 'data/biomes_climat'),
+        # Scripts du jeu des lignes vectorielles de la carte (lignes_carte.py), copiés dans le mod
+        ('data/mod_lignes_carte', 'data/mod_lignes_carte'),
     ],
     hiddenimports=[
         # PyWebView

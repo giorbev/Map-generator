@@ -19,9 +19,12 @@ taille : eau_fond.eau_du_fond), et sur les altitudes du jeu (.ttile, altitudes_j
   eau_style(heights, water, port, side, size, style)          → eau du fond (eau_fond.eau_du_fond)
   calculer_talus(heights, side, eau, port, log)               → lignes TALUS
   calculer_quais(port, side, eau, log)                        → lignes QUAY et PONTOON
-  preparer_confs(addon_dir, talus, quais)                     → fichiers .conf/.meta à écrire et à retirer
+  preparer_confs(addon_dir, monde, talus, quais)              → scripts et .conf/.meta à écrire et à retirer
   ecrire_confs(addon_dir, plan, sauvegarde)                   → écrit le plan (anciens fichiers sauvegardés)
   apercu(fond_png, side, lignes, fenetre, out, px_par_m)      → PNG des lignes sur le fond, sur une fenêtre
+
+En jeu : scripts Scripts/Game/Map/MGP/ (data/mod_lignes_carte, les mêmes pour toutes les cartes), données dans
+Configs/Map/Lines/<monde>/, module MGP_MapLinesModule dans la config de carte (fond_topo.map_config).
 
 Une ligne : {"style", "pts" [[x, z], …] en mètres monde, "barbs" [[[x, z] haut, [x, z] pied], …] (talus), "len"}.
 """
@@ -31,6 +34,7 @@ import math
 import re
 import secrets
 import shutil
+import sys
 from collections import deque
 from pathlib import Path
 
@@ -56,12 +60,15 @@ ANGLE_COUPURE = 60.0             # degrés : coupure aux angles plus vifs (les d
 QUAI_MIN = 3.0                   # m : morceaux plus courts retirés
 SOLIDES = ("dalle", "mur", "escalier", "digue")
 # fichiers du mod
-DOSSIER = "Configs/Map/Lines"
+DOSSIER = "Configs/Map/Lines"   # + /<monde>/
 INDEX = "MGP_MapLines"
 PREFIXE_TALUS = "MGP_MapLines_Talus_"
 PORT = "MGP_MapLines_Port"
 BLOC_CONF = 2048      # un .conf de talus par carré de BLOC_CONF m
 PLATEFORMES = ("XBOX_ONE", "XBOX_SERIES", "PS4", "PS5", "HEADLESS")
+# scripts du jeu, copiés tels quels dans le mod (Scripts/Game/Map/MGP/)
+_RACINE = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+MODELES = _RACINE / "data" / "mod_lignes_carte"
 
 
 # ------------------------------------------------------------------------------------------------ eau du fond
@@ -550,14 +557,28 @@ def _jeu(lignes, guid_jeu):
     return "\n".join(L + [" }", "}", ""])
 
 
-def preparer_confs(addon_dir, talus=None, quais=None) -> dict:
-    """Fichiers à écrire dans le mod (rien n'est écrit) : un jeu de talus par carré de BLOC_CONF m, un jeu de port,
-    l'index ; GUID des .meta existants gardés. talus / quais None = lignes non installées (jeux retirés).
+def fichiers_script() -> dict:
+    """Scripts du jeu (modèles de data/mod_lignes_carte, identiques dans tous les mods) : {chemin relatif: texte}."""
+    out = {}
+    for f in sorted(MODELES.rglob("*.c")):
+        out[f.relative_to(MODELES).as_posix()] = f.read_bytes().decode("utf-8")   # fins de ligne gardées
+    return out
 
-    Renvoie {"ecrire": {chemin relatif: texte}, "retirer": [chemins relatifs], "jeux": [ResourceName], "index"}.
+
+def preparer_confs(addon_dir, monde: str, talus=None, quais=None) -> dict:
+    """Fichiers à écrire dans le mod (rien n'est écrit) : scripts du jeu, et dans Configs/Map/Lines/<monde>/ un jeu
+    de talus par carré de BLOC_CONF m, un jeu de port et l'index ; GUID des .meta existants gardés ; fichiers déjà
+    identiques laissés de côté. monde : nom du dossier du monde (les cartes chargées ensemble ne se masquent pas).
+    talus / quais None = lignes non installées (jeux retirés).
+
+    Renvoie {"ecrire": {chemin relatif: texte}, "retirer": [chemins relatifs], "jeux": [ResourceName],
+    "index" (ResourceName pour MGP_MapLinesModule), "inchanges" (nombre de fichiers déjà à jour)}.
     """
+    if not monde or any(c in monde for c in '/\\:"'):
+        raise ValueError(f"Nom de monde invalide : {monde!r}")
     racine = Path(addon_dir)
-    ecrire, jeux = {}, []
+    dossier = f"{DOSSIER}/{monde}"
+    ecrire, jeux = dict(fichiers_script()), []
 
     def guid_de(chemin):
         mp = racine / (chemin + ".meta")
@@ -571,31 +592,36 @@ def preparer_confs(addon_dir, talus=None, quais=None) -> dict:
     for t in talus or []:
         p = t["pts"][len(t["pts"]) // 2]
         groupes.setdefault((int(p[0] // BLOC_CONF), int(p[1] // BLOC_CONF)), []).append(t)
-    noms = [f"{PREFIXE_TALUS}{bx}_{bz}" for bx, bz in sorted(groupes)]
-    for nom, cle in zip(noms, sorted(groupes)):
-        chemin = f"{DOSSIER}/{nom}.conf"
+    for bx, bz in sorted(groupes):
+        chemin = f"{dossier}/{PREFIXE_TALUS}{bx}_{bz}.conf"
         g = guid_de(chemin)
-        ecrire[chemin] = _jeu(groupes[cle], g)
+        ecrire[chemin] = _jeu(groupes[(bx, bz)], g)
         jeux.append(f"{{{g}}}{chemin}")
     if quais:
-        chemin = f"{DOSSIER}/{PORT}.conf"
+        chemin = f"{dossier}/{PORT}.conf"
         g = guid_de(chemin)
         ecrire[chemin] = _jeu(quais, g)
         jeux.append(f"{{{g}}}{chemin}")
-    index = f"{DOSSIER}/{INDEX}.conf"
+    index = f"{dossier}/{INDEX}.conf"
     gi = guid_de(index)
     ecrire[index] = "MGP_MapLinesIndex {\n m_aSets {\n" + "".join(f'  "{s}"\n' for s in jeux) + " }\n}\n"
 
     retirer = []
-    d = racine / DOSSIER
+    d = racine / dossier
     if d.is_dir():
         for f in sorted(d.glob("MGP_MapLines_*.conf")):
-            rel = f"{DOSSIER}/{f.name}"
+            rel = f"{dossier}/{f.name}"
             if rel not in ecrire:
                 retirer.append(rel)
                 if (racine / (rel + ".meta")).is_file():
                     retirer.append(rel + ".meta")
-    return {"ecrire": ecrire, "retirer": retirer, "jeux": jeux, "index": f"{{{gi}}}{index}"}
+    inchanges = 0
+    for rel in list(ecrire):
+        f = racine / rel
+        if f.is_file() and f.read_bytes() == ecrire[rel].encode("utf-8"):
+            del ecrire[rel]
+            inchanges += 1
+    return {"ecrire": ecrire, "retirer": retirer, "jeux": jeux, "index": f"{{{gi}}}{index}", "inchanges": inchanges}
 
 
 def ecrire_confs(addon_dir, plan: dict, sauvegarde) -> dict:

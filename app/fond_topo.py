@@ -165,17 +165,33 @@ MAP_CONFIG_MURS = """   SCR_BuildingPropsConfig "{5592D3961E4DC088}" {
 """
 
 
-def map_config(masquer_murs: bool = False) -> str:
-    """Texte de la config de carte ; masquer_murs : murs du .topo invisibles (un script du mod les dessine)."""
-    if not masquer_murs:
-        return MAP_CONFIG
-    return MAP_CONFIG.replace('   SCR_ContourPropsConfig "{55948AFEC4F12B7D}" {',
-                              MAP_CONFIG_MURS + '   SCR_ContourPropsConfig "{55948AFEC4F12B7D}" {', 1)
+# Lignes vectorielles de la carte (lignes_carte.py) : module MGP_MapLinesModule (script du mod) ajouté aux modules
+# de la config plein écran du jeu de base (entrée d'identifiant nouveau : ajoutée, pas substituée), avec l'index
+# des lignes de la carte.
+MAP_CONFIG_LIGNES = """ m_aModules {
+  MGP_MapLinesModule "{68D002889FB832E0}" {
+   m_sIndex "%s"
+  }
+ }
+"""
 
 
-def write_map_config(output_dir, masquer_murs: bool = False) -> Path:
+def map_config(masquer_murs: bool = False, index_lignes: str = "") -> str:
+    """Texte de la config de carte ; masquer_murs : murs du .topo invisibles (un script du mod les dessine) ;
+    index_lignes : ResourceName de l'index des lignes vectorielles (lignes_carte.preparer_confs), "" = sans."""
+    txt = MAP_CONFIG
+    if masquer_murs:
+        txt = txt.replace('   SCR_ContourPropsConfig "{55948AFEC4F12B7D}" {',
+                          MAP_CONFIG_MURS + '   SCR_ContourPropsConfig "{55948AFEC4F12B7D}" {', 1)
+    if index_lignes:
+        assert txt.endswith("}\n")
+        txt = txt[:-2] + MAP_CONFIG_LIGNES % index_lignes + "}\n"
+    return txt
+
+
+def write_map_config(output_dir, masquer_murs: bool = False, index_lignes: str = "") -> Path:
     """Écrit la config de carte des courbes de niveau (MGP_MapFullscreen_courbes.conf) dans output_dir."""
     out = Path(output_dir) / MAP_CONFIG_NAME
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(map_config(masquer_murs), encoding="utf-8", newline="\n")
+    out.write_text(map_config(masquer_murs, index_lignes), encoding="utf-8", newline="\n")
     return out
