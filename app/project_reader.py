@@ -3,7 +3,11 @@
 project_reader.py — Module unique de résolution des informations projet
 
 Source de vérité : project.json du projet ouvert
-Aucune valeur par défaut en dur, aucun import streamlit, aucune écriture disque.
+Aucune valeur par défaut en dur, aucun import streamlit ; seule écriture disque : save_project.
+
+Chemins propres à la machine (LOCAL_PATH_KEYS) : dans local.json à côté de project.json, ignoré par git.
+load_project les superpose à project.json, save_project les y range. Sans local.json, ceux de project.json
+restent lus (anciens projets) ; ils passent dans local.json au premier enregistrement.
 
 Décisions :
 1. Addon Reforger = paths.addon_reforger UNIQUEMENT
@@ -18,10 +22,41 @@ import re
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
+LOCAL_FILE = "local.json"
+# Clés de project.json["paths"] qui désignent des dossiers de la machine
+LOCAL_PATH_KEYS = ("addon_reforger", "data_dir", "satmap_propre_masques")
+
+
+def _load_local(project_dir: Path) -> dict:
+    """Contenu de local.json ({} s'il n'existe pas)."""
+    f = Path(project_dir) / LOCAL_FILE
+    if not f.exists():
+        return {}
+    try:
+        return json.loads(f.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as e:
+        raise json.JSONDecodeError(f"{f} illisible : {e.msg}", e.doc, e.pos) from e
+
+
+def save_project(project_dir: Path, data: dict) -> None:
+    """Enregistre les données d'un projet : chemins de la machine dans local.json, le reste dans project.json.
+
+    data n'est pas modifié. local.json est écrit en premier : une coupure entre les deux ne perd aucun chemin."""
+    project_dir = Path(project_dir)
+    paths = data.get("paths", {})
+    machine = {k: paths[k] for k in LOCAL_PATH_KEYS if k in paths}
+    if machine:
+        local = _load_local(project_dir)
+        new = {**local, "paths": {**local.get("paths", {}), **machine}}
+        if new != local:
+            (project_dir / LOCAL_FILE).write_text(json.dumps(new, indent=2, ensure_ascii=False), encoding="utf-8")
+        data = {**data, "paths": {k: v for k, v in paths.items() if k not in machine}}
+    (project_dir / "project.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
 
 def load_project(project_dir: Path) -> dict:
     """
-    Charge le project.json depuis le dossier projet.
+    Charge le project.json depuis le dossier projet, avec les chemins de local.json superposés.
 
     Args:
         project_dir: Chemin vers le dossier du projet
@@ -37,7 +72,12 @@ def load_project(project_dir: Path) -> dict:
     if not project_json.exists():
         raise FileNotFoundError(f"project.json introuvable : {project_json}")
 
-    return json.loads(project_json.read_text(encoding="utf-8"))
+    data = json.loads(project_json.read_text(encoding="utf-8"))
+    local = _load_local(project_dir).get("paths", {})
+    machine = {k: local[k] for k in LOCAL_PATH_KEYS if k in local}
+    if machine:
+        data["paths"] = {**data.get("paths", {}), **machine}
+    return data
 
 
 def get_addon_path(project_dir: Path) -> Dict[str, Any]:

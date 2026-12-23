@@ -183,7 +183,7 @@ def _terrain_cache(proj: Path):
     if not cache.exists():
         return cache, "no_cache"
     try:
-        data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+        data = project_reader.load_project(proj)
         hm = _project_heightmap(proj, data)
         with np.load(str(cache), allow_pickle=True) as d:
             if hm is not None and "source_name" in d:
@@ -278,7 +278,7 @@ class Api:
                     "data_dir": ""
                 },
             }
-            (project_dir / "project.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            project_reader.save_project(project_dir, data)
             self._load_project_internal(str(project_dir), data)
             self._log(f"[PROJET] Créé : {name}")
             return {"ok": True, "path": str(project_dir), "name": name}
@@ -289,7 +289,7 @@ class Api:
         """Charge un projet existant."""
         try:
             p = Path(project_path)
-            data = json.loads((p / "project.json").read_text(encoding="utf-8"))
+            data = project_reader.load_project(p)
             # Ancien projet (V7) : grille reprise de reforger_grid, copie de l'ancien project.json gardée
             added = project_reader.migrate_v7_grid(data)
             if added:
@@ -297,7 +297,7 @@ class Api:
                 if not backup.exists():
                     shutil.copy2(p / "project.json", backup)
                 data["updated_at"] = datetime.now().isoformat(timespec="seconds")
-                (p / "project.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+                project_reader.save_project(p, data)
                 self._log(f"[PROJET] Ancien projet mis à jour : {', '.join(added)} repris de reforger_grid "
                           f"(copie de l'ancien fichier : {backup.name})")
             self._load_project_internal(str(p), data)
@@ -414,7 +414,7 @@ class Api:
             return None
         try:
             p = Path(_session["current_project_path"])
-            data = json.loads((p / "project.json").read_text(encoding="utf-8"))
+            data = project_reader.load_project(p)
             return data.get("paths", {})
         except Exception:
             return None
@@ -455,7 +455,7 @@ class Api:
             return {"ok": False, "error": f"Copie impossible : {e}"}
         # Sauvegarder dans project.json
         try:
-            data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+            data = project_reader.load_project(proj)
             previous = data.get("paths", {}).get(key, "")
             if key == "heightmap" and not (same_file and previous == rel_path):
                 # Nouvelle heightmap : le cache de l'atlas (stats, auto-calibrage) vient de l'ancienne
@@ -465,7 +465,7 @@ class Api:
                     self._log("[TERRAIN] Heightmap changée : analyse de l'atlas à relancer (Atlas métrique)")
             data.setdefault("paths", {})[key] = rel_path
             data["updated_at"] = datetime.now().isoformat(timespec="seconds")
-            (proj / "project.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            project_reader.save_project(proj, data)
         except Exception as e:
             return {"ok": False, "error": str(e)}
         self._log(f"[TERRAIN] Fichier {key} : {src.name}")
@@ -484,11 +484,11 @@ class Api:
         folder_path = str(folders[0])
         try:
             proj = Path(_session["current_project_path"])
-            data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+            data = project_reader.load_project(proj)
             old_value = data.get("paths", {}).get(key)
             data.setdefault("paths", {})[key] = folder_path
             data["updated_at"] = datetime.now().isoformat(timespec="seconds")
-            (proj / "project.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            project_reader.save_project(proj, data)
 
             # Recharger matériaux si addon_reforger a changé (affecte chemin .terr)
             if key == "addon_reforger" and old_value != folder_path:
@@ -505,10 +505,10 @@ class Api:
             return {"ok": False}
         try:
             proj = Path(_session["current_project_path"])
-            data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+            data = project_reader.load_project(proj)
             data.setdefault("paths", {})[key] = ""
             data["updated_at"] = datetime.now().isoformat(timespec="seconds")
-            (proj / "project.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            project_reader.save_project(proj, data)
             return {"ok": True}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -527,7 +527,7 @@ class Api:
             hm = d["heightmap"]
             cellsize = float(d.get("cellsize", 1.0)) if "cellsize" in d else 1.0
             # Préférer cell_size de project.json si disponible (valeur Workbench)
-            proj_data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+            proj_data = project_reader.load_project(proj)
             if proj_data.get("cell_size"):
                 cellsize = float(proj_data["cell_size"])
             land_mask = hm > 0
@@ -557,7 +557,7 @@ class Api:
         try:
             import numpy as np
             proj = Path(_session["current_project_path"])
-            data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+            data = project_reader.load_project(proj)
             hm_path = _project_heightmap(proj, data)
             if hm_path is None:
                 return {"ok": False, "error": "Aucune heightmap .asc trouvée — configurez le chemin dans Terrain > Chemins"}
@@ -596,7 +596,7 @@ class Api:
             from hypsometric_colormap import HypsometricColormapGenerator
             proj = Path(_session["current_project_path"])
             # Chercher la heightmap
-            data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+            data = project_reader.load_project(proj)
             hm_rel = data.get("paths", {}).get("heightmap", "")
             if not hm_rel:
                 return {"ok": False, "error": "Heightmap non configurée"}
@@ -736,7 +736,7 @@ class Api:
             # Sauvegarder dans le projet courant
             if _session["current_project_path"]:
                 proj_path = Path(_session["current_project_path"])
-                data = json.loads((proj_path / "project.json").read_text(encoding="utf-8"))
+                data = project_reader.load_project(proj_path)
                 data["grid_w"]    = grid_w
                 data["num_blk"]   = num_blk
                 data["cell_size"] = cell_size
@@ -749,7 +749,7 @@ class Api:
                 data["workbench_info_raw"] = text
                 data["workbench_info_updated"] = datetime.now().isoformat(timespec="seconds")
                 data["updated_at"] = datetime.now().isoformat(timespec="seconds")
-                (proj_path / "project.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+                project_reader.save_project(proj_path, data)
                 # Mettre à jour la session
                 _session["current_project"] = data
 
@@ -808,7 +808,7 @@ class Api:
                 return {"ok": False, "error": "project.json introuvable"}
 
             # Lire project.json
-            data = json.loads(pjson.read_text(encoding="utf-8"))
+            data = project_reader.load_project(proj_path)
 
             # Créer section pipeline si absente
             if "pipeline" not in data:
@@ -819,7 +819,7 @@ class Api:
             data["updated_at"] = datetime.now().isoformat(timespec="seconds")
 
             # Sauvegarder
-            pjson.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            project_reader.save_project(proj_path, data)
 
             # Mettre à jour la session
             _session["current_project"] = data
@@ -848,7 +848,7 @@ class Api:
                 return {"ok": False}
 
             # Charger project.json pour récupérer la date
-            data = json.loads((proj_path / "project.json").read_text(encoding="utf-8"))
+            data = project_reader.load_project(proj_path)
             date_updated = data.get("workbench_info_updated")
 
             # Calculer taille terrain en km
@@ -942,7 +942,7 @@ class Api:
             if not pjson.exists():
                 return {"ok": False, "error": "project.json introuvable"}
             try:
-                pdata = json.loads(pjson.read_text(encoding="utf-8"))
+                pdata = project_reader.load_project(proj)
             except Exception as e:
                 return {"ok": False, "error": f"Erreur lecture project.json : {e}"}
 
@@ -1175,7 +1175,7 @@ class Api:
             return {"ok": False}
         try:
             proj = Path(_session["current_project_path"])
-            data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+            data = project_reader.load_project(proj)
             textures = ["default"]
             surfaces_json = proj / "surfaces.json"
             if surfaces_json.exists():
@@ -1208,11 +1208,11 @@ class Api:
         if not _session["current_project_path"]:
             return {"ok": False, "error": "Aucun projet ouvert"}
         try:
-            pj = Path(_session["current_project_path"]) / "project.json"
-            data = json.loads(pj.read_text(encoding="utf-8"))
+            proj = Path(_session["current_project_path"])
+            data = project_reader.load_project(proj)
             if data.get("generation", {}).get("moteur") != moteur:
                 data.setdefault("generation", {})["moteur"] = moteur
-                pj.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+                project_reader.save_project(proj, data)
                 self._log(f"[GENERATION] Moteur : {moteur}")
             return {"ok": True}
         except Exception as e:
@@ -1230,7 +1230,7 @@ class Api:
             b = bc.appliquer_reglages(bc.charger_biome(nom), vals)
             ordre = ["mer"] + [r["classe"] for r in b["regles"] if r["classe"] != "mer"]
             ordre = list(dict.fromkeys(ordre + [b.get("defaut", "sol_nu")]))
-            saved = json.loads((proj / "project.json").read_text(encoding="utf-8")).get("biome_climat", {})
+            saved = project_reader.load_project(proj).get("biome_climat", {})
             assoc = saved.get("association", {}) if saved.get("nom") == nom else {}
             lignes = []
             for c in ordre:
@@ -1250,7 +1250,7 @@ class Api:
 
     def _biome_reglages(self, nom: str) -> dict:
         """Réglages du biome nom enregistrés dans le projet (project.json, biome_climat_reglages)."""
-        data = json.loads((Path(_session["current_project_path"]) / "project.json").read_text(encoding="utf-8"))
+        data = project_reader.load_project(Path(_session["current_project_path"]))
         return {k: float(v) for k, v in data.get("biome_climat_reglages", {}).get(nom, {}).items()}
 
     def biome_climat_set_reglages(self, nom: str, valeurs: dict) -> dict:
@@ -1263,14 +1263,14 @@ class Api:
             b = bc.charger_biome(nom)
             defauts = {r["cle"]: r["defaut"] for r in bc.reglages(b)}
             vals = {k: float(v) for k, v in (valeurs or {}).items() if k in defauts and float(v) != float(defauts[k])}
-            pj = Path(_session["current_project_path"]) / "project.json"
-            data = json.loads(pj.read_text(encoding="utf-8"))
+            proj = Path(_session["current_project_path"])
+            data = project_reader.load_project(proj)
             tous = data.setdefault("biome_climat_reglages", {})
             if vals:
                 tous[nom] = vals
             else:
                 tous.pop(nom, None)
-            pj.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            project_reader.save_project(proj, data)
             ab = bc.appliquer_reglages(b, vals)
             regles = [{"classe": r["classe"], "label": bc.CLASSES.get(r["classe"], (r["classe"],))[0],
                        "si": r.get("si", {})} for r in ab["regles"]]
@@ -1295,7 +1295,7 @@ class Api:
         if vals:
             self._log(f"[BIOME] Réglages : {', '.join(f'{k} = {v:g}' for k, v in vals.items())}")
         ordre, masques = bc.masques_biome(sig, bc.appliquer_reglages(bc.charger_biome(nom), vals))
-        rel = json.loads((proj / "project.json").read_text(encoding="utf-8")).get("paths", {}).get("exclusion_mask", "")
+        rel = project_reader.load_project(proj).get("paths", {}).get("exclusion_mask", "")
         if rel:
             excl = Path(rel) if Path(rel).is_absolute() else proj / rel
             if excl.is_file():
@@ -1330,7 +1330,7 @@ class Api:
             dossier.mkdir(parents=True, exist_ok=True)
             png = bc.apercu(sig, ordre, masques, dossier / "apercu.png")
             b = bc.bilan(ordre, masques, bloc_px)
-            saved = json.loads((proj / "project.json").read_text(encoding="utf-8")).get("biome_climat", {})
+            saved = project_reader.load_project(proj).get("biome_climat", {})
             assoc = saved.get("association", {}) if saved.get("nom") == nom else {}
             lignes = []
             for c in ordre:
@@ -1366,10 +1366,9 @@ class Api:
             inconnues = sorted({t for t in association.values() if t and t not in textures})
             if inconnues:
                 return {"ok": False, "error": "Textures absentes de la liste des surfaces du terrain : " + ", ".join(inconnues)}
-            pj = proj / "project.json"
-            data = json.loads(pj.read_text(encoding="utf-8"))
+            data = project_reader.load_project(proj)
             data["biome_climat"] = {"nom": nom, "association": association, "updated": datetime.now().isoformat()}
-            pj.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            project_reader.save_project(proj, data)
             sig, ordre, masques = self._biome_calcul(nom)
             ordre_t, masques_t = bc.par_texture(ordre, masques, association)
             corriges = bc.limiter_budget(ordre_t, masques_t, budget, bloc_px)
@@ -1413,7 +1412,7 @@ class Api:
                 heights = d["heightmap"]
             self._log(f"{tag} Mer : heightmap du projet (cache de l'atlas)")
             return heights
-        data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+        data = project_reader.load_project(proj)
         hm = _project_heightmap(proj, data)
         if hm is not None:
             from pipeline_v5 import load_heightmap_asc
@@ -1845,7 +1844,7 @@ class Api:
         """Projet ouvert, réglages, dossiers et palette fusionnée (défaut + remplacements du projet)."""
         import satmap_propre as sp
         proj = Path(_session["current_project_path"])
-        data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+        data = project_reader.load_project(proj)
         reglages = {"port": 5775, "terrain": 0, "graine": 1, **data.get("satmap_propre", {})}
         masques = data.get("paths", {}).get("satmap_propre_masques") or str(proj / "outputs" / "satmap_propre" / "masques")
         fichier_proj = proj / "satmap_propre_palette.json"
@@ -1933,7 +1932,7 @@ class Api:
             n = len(list(dossier.glob("*.png")))
             data = c["data"]
             data["satmap_propre"] = {**c["reglages"], "port": int(port), "terrain": int(terrain)}
-            (c["proj"] / "project.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            project_reader.save_project(c["proj"], data)
             if not ok or n == 0:
                 return {"ok": False, "error": f"Le Workbench n'a pas exporté les masques ({n} fichier(s))"}
             (dossier / sp.MARQUE_EXPORT).unlink(missing_ok=True)
@@ -2342,7 +2341,7 @@ class Api:
         if not proj or not (proj / "project.json").exists():
             return {"ok": False, "error": "Aucun projet à sauvegarder"}
         try:
-            name = json.loads((proj / "project.json").read_text(encoding="utf-8"))["project"]["name"]
+            name = project_reader.load_project(proj)["project"]["name"]
         except Exception:
             name = proj.name
         window = webview.windows[0] if webview.windows else None

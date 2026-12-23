@@ -17,11 +17,8 @@
     "exclusion_mask": "inputs/new_exclusion4.png",
     "gaea_flow": "inputs/flow_uint16.png",
     "gaea_deposit": "inputs/sediment_uint16.png",
-    "addon_reforger": "D:\\zimnitrita\\Zimnitrita_map",
     "catalog_json": "inputs/catalog.json",
-    "data_dir": "D:\\zimnitrita\\Zimnitrita_map\\World\\Zimnitrita\\Terrain\\.Data",
-    "satmap_v2": "outputs\\generated\\satmap_v2_textured_4097.png",
-    "satmap_propre_masques": "D:\\zimnitrita\\Zimnitrita_map\\World\\Zimnitrita\\Terrain"
+    "satmap_v2": "outputs\\generated\\satmap_v2_textured_4097.png"
   },
   "pipeline_v5": {
     "params": {

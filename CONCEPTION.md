@@ -136,7 +136,7 @@ Conséquences pour l'app :
 
 | Information | Source unique | Lue par |
 |---|---|---|
-| Dossier du projet Reforger | `paths.addon_reforger` dans `project.json` | `project_reader` |
+| Dossiers de la machine (mod Reforger, Data Dir, masques de la satmap propre) | `paths.addon_reforger`, `paths.data_dir`, `paths.satmap_propre_masques` dans **`local.json`** du projet, ignoré par git (repli : `project.json`) ; écriture par `project_reader.save_project()` uniquement | `project_reader` |
 | Grille | **5 clés** à la racine de `project.json` : `grid_w`, `num_blk`, `tile_size_m`, `surface_tile_px`, `cell_size` | `project_reader.get_grid()` (4 premières) ; `cell_size` : analyse de heightmap (`main.py`) |
 | `cell_size` | « Planar resolution » du texte Workbench = espacement des sommets de la heightmap (Zimnitrita 4 m, ZBK 1 m). À ne pas confondre avec le m/px de la surface | page Terrain, analyse de heightmap |
 | m/px (surface) | **calculé** : `tile_size_m / surface_tile_px` | `project_reader` |

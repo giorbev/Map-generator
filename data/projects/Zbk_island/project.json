@@ -17,10 +17,7 @@
     "exclusion_mask": "",
     "gaea_flow": "",
     "gaea_deposit": "",
-    "addon_reforger": "D:\\projets_perso\\ZBK_Island",
-    "data_dir": "D:\\projets_perso\\ZBK_Island\\worlds\\ZBK_terrain\\.Data",
-    "satmap_v2": "",
-    "satmap_propre_masques": "H:\\logiciel perso\\Map generator\\data\\projects\\Zbk_island\\etude_tuiles\\satmap_bi\\export1"
+    "satmap_v2": ""
   },
   "pipeline_v5": {
     "params": {

@@ -11,8 +11,9 @@ Contenu de l'archive (seulement ce que l'application utilise) :
 
 Un fichier d'entrée pointé hors du dossier du projet (chemin absolu) est rangé dans inputs/
 de l'archive et son chemin est réécrit dans le project.json de l'archive.
-Les chemins vers l'addon Workbench et le Data Dir restent ceux d'origine (notés dans le
-manifeste) : ils sont à repointer à l'import si le PC n'est pas le même.
+Les chemins de la machine (local.json du projet) sont écrits dans le project.json de l'archive, et ceux de
+l'addon Workbench et du Data Dir notés dans le manifeste : ils sont à repointer à l'import si le PC n'est pas
+le même. L'import les range dans le local.json du nouveau projet.
 
 Import (import_project) : l'archive est vérifiée (format, version, chemins des membres), extraite
 dans un dossier temporaire du dossier des projets puis renommée. En cas de remplacement, l'ancien
@@ -27,6 +28,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+import project_reader
 from catalog_config import PROJECT_TEXTURES_SUBDIR
 
 ARCHIVE_SUFFIX = ".mgp.zip"
@@ -70,7 +72,7 @@ def collect_project_files(project_dir, include_outputs: bool = False) -> dict:
               "external": {clé: chemin}, "project": données de project.json}.
     """
     proj = Path(project_dir)
-    data = json.loads((proj / "project.json").read_text(encoding="utf-8"))
+    data = project_reader.load_project(proj)
     paths = dict(data.get("paths", {}))
     files, rewritten, missing, seen = [], {}, [], set()
 
@@ -158,7 +160,8 @@ def export_project(project_dir, dest_path, include_outputs: bool = False, app_ve
         with zipfile.ZipFile(tmp, "w", allowZip64=True) as z:
             z.writestr(MANIFEST_NAME, json.dumps(manifest, indent=2, ensure_ascii=False))
             for src, arc in col["files"]:
-                if arc == "project.json" and col["rewritten"]:
+                if arc == "project.json":
+                    # Chemins de local.json compris : l'archive reste lisible par les versions précédentes
                     out = dict(data)
                     out["paths"] = col["paths"]
                     z.writestr(arc, json.dumps(out, indent=2, ensure_ascii=False), zipfile.ZIP_DEFLATED)
@@ -285,12 +288,11 @@ def import_project(archive_path, projects_dir, new_name=None, replace: bool = Fa
                 with z.open(i) as fin, open(dest, "wb") as fout:
                     shutil.copyfileobj(fin, fout, 1 << 20)
                 n_files += 1
-        pj = tmp / "project.json"
-        data = json.loads(pj.read_text(encoding="utf-8"))
+        data = project_reader.load_project(tmp)
         renamed = bool(new_name) and new_name.strip() != orig_name
         if renamed:
             data.setdefault("project", {})["name"] = new_name.strip()
-            pj.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        project_reader.save_project(tmp, data)  # chemins de la machine rangés dans local.json
     except Exception as e:
         shutil.rmtree(tmp, ignore_errors=True)
         return {"ok": False, "error": f"Extraction impossible : {type(e).__name__}: {e}"}

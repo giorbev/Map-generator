@@ -20,6 +20,8 @@ data/projects/*/snapshots/
 data/projects/*/test/
 data/projects/*/textures/
 data/projects/*/textures.tmp/
+# Chemins propres à chaque machine (project_reader.py)
+data/projects/*/local.json
 
 # Gros fichiers binaires
 *.npy
