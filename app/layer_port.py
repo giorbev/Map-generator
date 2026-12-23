@@ -6,6 +6,9 @@ Chaque objet est rendu par son emprise au sol : boîte du modèle du jeu (port_p
 tools/build_port_prefabs.py) tournée du lacet de l'objet. Un prefab de l'addon inconnu de la table est
 résolu par son prefab parent (héritage .et dans l'addon). Même lecture des repères que layer_vegetation
 (coords + lacet des entités parentes) ; le lacet de l'objet est pris à la fermeture de son bloc.
+L'échelle (« scale », uniforme) de l'objet agrandit son emprise ; celle d'une entité parente agrandit aussi la
+position et la taille de ses enfants (avant le 23/12/2026, des murs de canal posés à l'échelle 3,159 sortaient en
+boîtes de 8 × 2,6 m au lieu de 25,3 × 8,2 m).
 
 Genres : « dalle » (quai en béton), « mur » (mur de quai), « escalier » (escaliers, cales, échelles),
 « bollard », « bois » (pontons en bois), « digue » (blocs de pierre). Les défenses (pneus, planches),
@@ -29,6 +32,7 @@ from layer_vegetation import _signature
 _ENTITY = re.compile(r'^\s*(\$grp\s+)?(\w+)(?:\s+\w+)?\s*:\s*"\{[0-9A-Fa-f]+\}([^"]+)"\s*\{\s*$')
 _COORDS = re.compile(r'^\s*coords\s+(\S+)\s+(\S+)\s+(\S+)')
 _ANGLES = re.compile(r'^\s*angles\s+(\S+)\s+(\S+)\s+(\S+)')
+_SCALE = re.compile(r'^\s*scale\s+(\S+)')
 _PARENT = re.compile(r'^\s*\w+\s*:\s*"\{[0-9A-Fa-f]+\}([^"]+\.et)"')
 
 GENRES = ("dalle", "mur", "escalier", "bollard", "bois", "digue")
@@ -112,18 +116,19 @@ def _resoudre(prefab: str, root: Path, table: dict, cache: dict, indice=None):
 
 
 def parse_layer(path, root: Path, table: dict, cache: dict, indice=None) -> list:
-    """[(clé de table, x, z, lacet)] des objets de port d'un fichier .layer, coordonnées monde."""
+    """[(clé de table, x, z, lacet, échelle)] des objets de port d'un fichier .layer, coordonnées monde."""
     out = []
-    stack = [dict(key=None, grp=False, data=False, local=None, yaw=0.0, world=(0.0, 0.0, 0.0))]
+    stack = [dict(key=None, grp=False, data=False, local=None, yaw=0.0, scale=1.0, world=(0.0, 0.0, 0.0, 1.0))]
 
     def world(i):
         fr = stack[i]
         if fr["world"] is None:
-            px, pz, pyaw = world(i - 1)
+            px, pz, pyaw, psc = world(i - 1)
             lx, lz = fr["local"] or (0.0, 0.0)
+            lx, lz = lx * psc, lz * psc
             a = math.radians(pyaw)
             c, s = math.cos(a), math.sin(a)
-            fr["world"] = (px + lx * c + lz * s, pz - lx * s + lz * c, pyaw + fr["yaw"])
+            fr["world"] = (px + lx * c + lz * s, pz - lx * s + lz * c, pyaw + fr["yaw"], psc * fr["scale"])
         return fr["world"]
 
     with open(path, encoding="utf-8", errors="replace") as fh:
@@ -135,13 +140,13 @@ def parse_layer(path, root: Path, table: dict, cache: dict, indice=None) -> list
                 if len(stack) > 1:
                     fr = stack[-1]
                     if fr["key"] and fr["local"] is not None and not fr["grp"]:
-                        x, z, yaw = world(len(stack) - 1)
-                        out.append((fr["key"], x, z, yaw))
+                        x, z, yaw, sc = world(len(stack) - 1)
+                        out.append((fr["key"], x, z, yaw, sc))
                     stack.pop()
                 continue
             if st.endswith("{"):
                 parent = stack[-1]
-                new = dict(key=None, grp=False, data=True, local=None, yaw=0.0, world=None)
+                new = dict(key=None, grp=False, data=True, local=None, yaw=0.0, scale=1.0, world=None)
                 if not parent["data"]:
                     m = _ENTITY.match(line)
                     if m:
@@ -169,12 +174,20 @@ def parse_layer(path, root: Path, table: dict, cache: dict, indice=None) -> list
                     fr["yaw"] = float(m.group(2))
                 except ValueError:
                     pass
+                continue
+            m = _SCALE.match(st)
+            if m:
+                try:
+                    fr["scale"] = float(m.group(1))
+                except ValueError:
+                    pass
     return out
 
 
-def emprise(key: str, x: float, z: float, yaw: float, table=None) -> np.ndarray:
+def emprise(key: str, x: float, z: float, yaw: float, table=None, scale: float = 1.0) -> np.ndarray:
     """Coins (4, 2) de l'emprise au sol d'un objet, coordonnées monde (x, z), dans l'ordre du contour."""
     _, x0, z0, x1, z1 = (table or _table())[key]
+    x0, z0, x1, z1 = x0 * scale, z0 * scale, x1 * scale, z1 * scale
     a = math.radians(yaw)
     c, s = math.cos(a), math.sin(a)
     return np.array([(x + lx * c + lz * s, z - lx * s + lz * c) for lx, lz in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))])
@@ -209,7 +222,7 @@ def _load(world_dir, table, indice, cache_path, log) -> dict:
     files = sorted(world_dir.rglob("*.layer")) if world_dir.is_dir() else []
     if not files:
         return {"ok": False, "error": f"Aucun fichier .layer dans {world_dir}"}
-    sig = _signature(files) + f"|{len(table)}"
+    sig = _signature(files) + f"|{len(table)}|echelle"           # « echelle » : caches d'avant le 23/12 périmés
     if cache_path is not None and Path(cache_path).is_file():
         try:
             with np.load(cache_path) as d:
@@ -224,7 +237,7 @@ def _load(world_dir, table, indice, cache_path, log) -> dict:
         except Exception as e:
             log(f"[TOPO] .layer illisible, ignoré : {f.name} ({type(e).__name__}: {e})")
     genre = np.array([table[k][0] for k, *_ in objs], dtype="<U12")
-    poly = np.array([emprise(k, x, z, yaw, table) for k, x, z, yaw in objs], np.float64).reshape(-1, 4, 2)
+    poly = np.array([emprise(k, x, z, yaw, table, sc) for k, x, z, yaw, sc in objs], np.float64).reshape(-1, 4, 2)
     res = {"ok": True, "genre": genre, "poly": poly, "files": len(files), "cached": False}
     if cache_path is not None:
         cache_path = Path(cache_path)
