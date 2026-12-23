@@ -87,7 +87,7 @@ def dessiner_legende(lang: str = "FR", largeur: int = 620, talus: float = 0) -> 
     for cle, i in lignes:
         ym, y0, y1 = y + pas // 2, y + (pas - sh) // 2, y + (pas + sh) // 2
         if cle == "foret":
-            d.rectangle([x0, y0, x1, y1], fill=(fm.FORET_CLAIR, fm.FORET, fm.FORET_DENSE)[i], outline=fm.FORET_BORD)
+            d.rectangle([x0, y0, x1, y1], fill=(fm.FORET_CLAIR, fm.FORET, fm.FORET_DENSE)[i])
             txt = T["foret"][i]
         elif cle == "champ":
             d.rectangle([x0, y0, x1, y1], fill=fm.CHAMP, outline=fm.CHAMP_BORD)

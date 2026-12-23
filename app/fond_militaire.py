@@ -9,7 +9,7 @@ jeu sur deux cartes le 05/11/2026, import en Color Space = ToSRGB) :
   papier    terrain découvert, crème, relief estompé (gdaldem multidirectionnel, relief.py), pas sur l'eau
   champs    poids des textures Crop_Field peintes dans les tuiles, aplat léger et limite de parcelle
   forêts    arbres des .layer (au moins un arbre pour 60 m² sur 15 m : ni haies ni arbres isolés)
-            + textures de forêt peintes, liseré de lisière ; 3 verts selon la densité (arbres pour 100 m²
+            + textures de forêt peintes, sans liseré de lisière ; 3 verts selon la densité (arbres pour 100 m²
             sur 30 m) : clairsemé < 2, moyen 2 à 3, dense > 3 (textures peintes sans arbres : moyen)
   contours  zones lissées (forêts et champs sur 4 m, eau sur 1,5 m), aplat et trait fin anticrénelés
             (distance au contour = écart au seuil / pente du masque lissé)
@@ -46,7 +46,6 @@ CHAMP_BORD = (205, 190, 140)
 FORET = (178, 212, 150)                     # densité moyenne
 FORET_CLAIR = (206, 228, 176)
 FORET_DENSE = (148, 192, 122)
-FORET_BORD = (120, 165, 100)
 DENSITES = (2.0, 3.0)                       # arbres pour 100 m² : clairsemé | moyen | dense
 EAU = (160, 200, 222)
 EAU_BORD = (70, 130, 175)
@@ -311,7 +310,6 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
     _poser(img, lisiere, FORET_CLAIR)
     for k, col in ((1, FORET), (2, FORET_DENSE)):
         _poser(img, np.minimum(_lisse((classe >= k) & (foret == 1), 6 / px), lisiere), col)
-    _trait(img, lisiere, FORET_BORD)
     foret_cl = [ha((foret == 1) & (classe == k)) for k in range(3)]
 
     # Eau : mer + lacs et rivières ; ports : emprises en pixels, l'eau sous les quais et le liseré d'eau derrière
