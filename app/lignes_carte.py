@@ -21,7 +21,7 @@ taille : eau_fond.eau_du_fond), et sur les altitudes du jeu (.ttile, altitudes_j
   calculer_quais(port, side, eau, log)                        → lignes QUAY et PONTOON
   preparer_confs(addon_dir, monde, talus, quais)              → scripts et .conf/.meta à écrire et à retirer
   ajouter_ressource(plan, addon_dir, chemin, texte, guid)     → ajoute une ressource (config de carte) au plan
-  controles(addon_dir, index, config_carte, ecrire)           → rapport avant installation
+  controles(addon_dir, index, configs, ecrire)                → rapport avant installation
   ecrire_confs(addon_dir, plan, sauvegarde)                   → écrit le plan (anciens fichiers sauvegardés)
   apercu(fond_png, side, lignes, fenetre, out, px_par_m)      → PNG des lignes sur le fond, sur une fenêtre
 
@@ -668,55 +668,58 @@ def ajouter_ressource(plan: dict, addon_dir, chemin: str, texte: str, guid_connu
     return f"{{{g}}}{chemin}"
 
 
-def controles(addon_dir, index: str, config_carte: str, ecrire: dict) -> list:
+def controles(addon_dir, index: str, configs: dict, ecrire: dict) -> list:
     """Contrôles avant installation : [{"niveau": "ok" | "info" | "attention", "texte"}].
 
-    index : ResourceName de l'index des lignes ; config_carte : ResourceName de la config de carte installée avec
-    le module ; ecrire : fichiers du plan (pour lire la config telle qu'elle sera).
+    index : ResourceName de l'index des lignes ; configs : {attribut du mode de jeu (m_sGadgetMapConfigPath…):
+    ResourceName de la config de carte de MGP pour ce mode} ; ecrire : fichiers du plan (configs telles qu'elles seront).
     """
     racine = Path(addon_dir)
     out = []
-    # autres scripts du mod qui dessinent des éléments de carte (ancien prototype de lignes, par exemple)
-    nos = {r for r in fichiers_script()}
+    # autres scripts du mod qui dessinent des éléments de carte (ancienne version des lignes, par exemple)
+    nos = set(fichiers_script())
     autres = [f.relative_to(racine).as_posix() for f in sorted((racine / "Scripts").rglob("*.c"))
               if f.relative_to(racine).as_posix() not in nos
               and b"CreateCustomMapItem" in f.read_bytes()] if (racine / "Scripts").is_dir() else []
     for a in autres:
         out.append({"niveau": "attention", "texte": f"{a} dessine aussi des éléments sur la carte : si c'est une "
                     f"ancienne version des lignes, retirez-la (sinon les lignes seraient dessinées deux fois)"})
-    # configs de carte des modes de jeu : le module y est-il ?
-    chemin_cfg = config_carte.split("}", 1)[-1]
-    guid_cfg = config_carte[1:17]
+    nos_cfg = {rn.split("}", 1)[-1]: (attr, rn[1:17]) for attr, rn in configs.items()}
+    index_rel = index.split("}", 1)[-1]
     refs = references_configs(racine)
-    avec = 0
+    vus = set()
     for r in refs:
-        rel = r["chemin"]
-        if rel == chemin_cfg:
-            if r["guid"] and r["guid"] != guid_cfg:
-                out.append({"niveau": "attention", "texte": f"{r['fichier']} : {r['attribut']} vise {rel} avec le GUID "
-                            f"{r['guid']}, différent de son .meta ({guid_cfg}) : référence à refaire dans Workbench"})
+        rel, attr = r["chemin"], r["attribut"]
+        vus.add(attr)
+        attendu = configs.get(attr, "").split("}", 1)[-1]
+        if rel in nos_cfg:
+            if r["guid"] and r["guid"] != nos_cfg[rel][1]:
+                out.append({"niveau": "attention", "texte": f"{r['fichier']} : {attr} vise {rel} avec le GUID "
+                            f"{r['guid']}, différent de son .meta ({nos_cfg[rel][1]}) : référence à refaire dans Workbench"})
+            elif attendu and rel != attendu:
+                out.append({"niveau": "attention", "texte": f"{r['fichier']} : {attr} = {rel}, config d'un autre mode "
+                            f"de carte : choisir {attendu}"})
             else:
-                avec += 1
-                out.append({"niveau": "ok", "texte": f"{r['fichier']} : {r['attribut']} = {rel} (lignes affichées)"})
+                out.append({"niveau": "ok", "texte": f"{r['fichier']} : {attr} = {rel} (courbes et lignes)"})
             continue
         f = racine / rel
         txt = ecrire.get(rel) or (f.read_text(encoding="utf-8", errors="replace") if f.is_file() else None)
+        conseil = f" (choisir {attendu})" if attendu else ""
         if txt is None:
-            out.append({"niveau": "info", "texte": f"{r['fichier']} : {r['attribut']} = {rel}, absente du mod "
-                        f"(config du jeu de base ou d'un autre mod) : pas de lignes sur cette carte"})
-        elif "MGP_MapLinesModule" in txt or chemin_cfg in txt:
-            ok_index = index.split("}", 1)[-1] in txt or chemin_cfg in txt
-            avec += ok_index
-            out.append({"niveau": "ok" if ok_index else "attention",
-                        "texte": f"{r['fichier']} : {r['attribut']} = {rel}, "
-                        + ("avec le module des lignes" if ok_index else "module des lignes avec un autre index")})
+            out.append({"niveau": "attention", "texte": f"{r['fichier']} : {attr} = {rel}, absente du mod (config du "
+                        f"jeu de base ou d'un autre mod, ou fichier supprimé) : ni nos courbes ni les lignes{conseil}"})
+        elif "MGP_MapLinesModule" in txt or any(c in txt for c in nos_cfg):
+            ok = index_rel in txt or any(c in txt for c in nos_cfg)
+            out.append({"niveau": "ok" if ok else "attention", "texte": f"{r['fichier']} : {attr} = {rel}, "
+                        + ("avec les lignes" if ok else "module des lignes avec un autre index")})
         else:
-            out.append({"niveau": "info", "texte": f"{r['fichier']} : {r['attribut']} = {rel}, sans le module des "
-                        f"lignes : pas de lignes sur cette carte (à faire hériter de {chemin_cfg} si voulu)"})
-    if not avec:
-        out.append({"niveau": "attention", "texte": f"Aucun mode de jeu n'utilise une config de carte avec les lignes : "
-                    f"dans Workbench, sur l'entité du mode de jeu (SCR_MapConfigComponent), choisir {chemin_cfg} "
-                    f"(Gadget Map Config Path), puis enregistrer le monde"})
+            out.append({"niveau": "info", "texte": f"{r['fichier']} : {attr} = {rel}, config du mod sans les lignes"
+                        f"{conseil}"})
+    if not refs:
+        out.append({"niveau": "attention", "texte": "Aucun mode de jeu ne choisit de config de carte : dans Workbench, "
+                    "sur l'entité du mode de jeu, ajouter SCR_MapConfigComponent et y choisir "
+                    + ", ".join(f"{a} = {rn.split('}', 1)[-1]}" for a, rn in configs.items())
+                    + ", puis enregistrer le monde"})
     return out
 
 

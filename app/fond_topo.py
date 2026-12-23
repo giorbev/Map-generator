@@ -176,10 +176,31 @@ MAP_CONFIG_LIGNES = """ m_aModules {
 """
 
 
-def map_config(masquer_murs: bool = False, index_lignes: str = "") -> str:
+# Les trois cartes d'un mode de jeu (SCR_MapConfigComponent) : plein écran (Gadget), éditeur (Game Master) et menu
+# de réapparition (Spawn). Chacune hérite de sa config du jeu de base ; les objets de couches et de propriétés y ont
+# leurs propres identifiants (relevés dans Configs/Map/MapEditor.conf et MapSpawnMenu.conf du jeu de base).
+MAP_CONFIGS = {
+    # mode: (fichier écrit par MGP, attribut du mode de jeu, config du jeu de base, id des couches, id des propriétés)
+    "fullscreen": (MAP_CONFIG_NAME, "m_sGadgetMapConfigPath", "{1B8AC767E06A0ACD}Configs/Map/MapFullscreen.conf",
+                   "58C8DDC97E580BED", "58C89E75E1BB275D"),
+    "editor": ("MGP_MapEditor_courbes.conf", "m_sEditorMapConfigPath", "{19C76194B21EC3E1}Configs/Map/MapEditor.conf",
+               "58C89E71EB05BD95", "58C89E75E0624E84"),
+    "spawn": ("MGP_MapSpawnMenu_courbes.conf", "m_sSpawnMapConfigPath", "{418989FA279F1257}Configs/Map/MapSpawnMenu.conf",
+              "58C89E706508F123", "58C89E75E31DA817"),
+}
+
+
+def map_config(masquer_murs: bool = False, index_lignes: str = "", mode: str = "fullscreen") -> str:
     """Texte de la config de carte ; masquer_murs : murs du .topo invisibles (un script du mod les dessine) ;
-    index_lignes : ResourceName de l'index des lignes vectorielles (lignes_carte.preparer_confs), "" = sans."""
+    index_lignes : ResourceName de l'index des lignes vectorielles (lignes_carte.preparer_confs), "" = sans ;
+    mode : fullscreen, editor ou spawn (MAP_CONFIGS)."""
     txt = MAP_CONFIG
+    if mode != "fullscreen":
+        _, _, base, couches, props = MAP_CONFIGS[mode]
+        _, _, base0, couches0, props0 = MAP_CONFIGS["fullscreen"]
+        for a, b in ((base0, base), (couches0, couches), (props0, props)):
+            assert txt.count(a) == 1
+            txt = txt.replace(a, b)
     if masquer_murs:
         txt = txt.replace('   SCR_ContourPropsConfig "{55948AFEC4F12B7D}" {',
                           MAP_CONFIG_MURS + '   SCR_ContourPropsConfig "{55948AFEC4F12B7D}" {', 1)

@@ -1768,7 +1768,7 @@ class Api:
         try:
             import time
             import lignes_carte as lc
-            from fond_topo import MAP_CONFIG_NAME, map_config
+            from fond_topo import MAP_CONFIGS, map_config
             from layer_port import _addon_root
             t0 = time.time()
             _session.pop("topo_lignes", None)
@@ -1800,10 +1800,15 @@ class Api:
             lt = lc.calculer_talus(heights, side, eau, port, log=self._log) if talus else None
             lq = lc.calculer_quais(port, side, eau, log=self._log) if quais else None
             plan = lc.preparer_confs(addon, world_dir.name, lt, lq)
-            chemin_cfg = f"Configs/Map/{MAP_CONFIG_NAME}"
-            connu = next((r["guid"] for r in lc.references_configs(addon) if r["chemin"] == chemin_cfg and r["guid"]), "")
-            cfg = lc.ajouter_ressource(plan, addon, chemin_cfg, map_config(bool(masquer_murs), plan["index"]), connu)
-            rapport = lc.controles(addon, plan["index"], cfg, plan["ecrire"])
+            refs = lc.references_configs(addon)
+            configs = {}                      # attribut du mode de jeu -> ResourceName de la config de MGP
+            for mode, (nom_cfg, attribut, *_) in MAP_CONFIGS.items():
+                chemin_cfg = f"Configs/Map/{nom_cfg}"
+                connu = next((r["guid"] for r in refs if r["chemin"] == chemin_cfg and r["guid"]), "")
+                configs[attribut] = lc.ajouter_ressource(plan, addon, chemin_cfg,
+                                                         map_config(bool(masquer_murs), plan["index"], mode), connu)
+            cfg = configs["m_sGadgetMapConfigPath"]
+            rapport = lc.controles(addon, plan["index"], configs, plan["ecrire"])
             # le fond généré va-t-il avec ces lignes ?
             nom = f"fond_topo_{size}.png" if style == "satellite" else f"fond_topo_{style}_{size}.png"
             opt_f = proj / "outputs" / "generated" / (Path(nom).stem + ".options.json")
