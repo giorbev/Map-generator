@@ -1575,10 +1575,20 @@ class Api:
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
-    def _heights_for_sea(self, proj: Path, rp: dict, grid: dict, data_dir: Path, tile_prefix: str, tag: str):
+    def _heights_for_sea(self, proj: Path, rp: dict, grid: dict, data_dir: Path, tile_prefix: str, tag: str,
+                         jeu: bool = False):
         """Altitudes (nord en haut) pour la mer : terrain Workbench (.bterr de .EditorData, retouches comprises) ;
-        à défaut, cache de l'atlas s'il correspond à la heightmap du projet, sinon le fichier .asc ; sinon None."""
+        à défaut, cache de l'atlas s'il correspond à la heightmap du projet, sinon le fichier .asc ; sinon None.
+        jeu (fonds TOPO) : d'abord les altitudes du jeu (.ttile de .Data, modelage des routes compris : jusqu'à
+        12,8 m d'écart avec les .bterr le long des routes, relevé du 23/12/2026)."""
         import numpy as np
+        if jeu:
+            from altitudes_jeu import load_game_heights
+            heights = load_game_heights(data_dir, rp["terr_file"], tile_prefix, grid["grid_w"], grid["num_blk"],
+                                        log=self._log)
+            if heights is not None:
+                self._log(f"{tag} Mer et relief : altitudes du jeu (.ttile)")
+                return heights
         from bterr_reader import load_workbench_heights
         heights = load_workbench_heights(rp["editor_dir"], data_dir, tile_prefix,
                                          grid["grid_w"], grid["num_blk"], log=self._log)
@@ -1651,7 +1661,7 @@ class Api:
             prefix = project_reader.get_tile_prefix(data_dir)
             if not prefix.get("ok"):
                 return {"ok": False, "error": prefix.get("error", "Préfixe des tuiles introuvable")}
-            heights = self._heights_for_sea(proj, rp, grid, data_dir, prefix["tile_prefix"], "[TOPO]")
+            heights = self._heights_for_sea(proj, rp, grid, data_dir, prefix["tile_prefix"], "[TOPO]", jeu=True)
             bodies = self._water_bodies(proj, rp, "[TOPO]") if water else None
             size = int(size) // 4 * 4
             if militaire:

@@ -89,6 +89,28 @@ def build_guid_to_id(terr_path: str | Path) -> dict[str, int]:
     return {e["guid"]: e["id"] for e in read_mats_from_terr(terr_path)}
 
 # -------------------------------------------------------------------------------
+# EN-TÊTE DU TERRAIN (chunk HEAD)
+# -------------------------------------------------------------------------------
+def read_head_from_terr(terr_path: str | Path) -> dict:
+    """
+    Grille du terrain et codage des altitudes, depuis le chunk HEAD de terrain.terr (VERS 9) :
+      u32 LE × 4 : points en X, points en Z, points par côté de bloc (33), blocs par côté de tuile (4)
+      f32 LE × 3 : maille (m), échelle et décalage des altitudes
+    Altitude en mètres d'un point du chunk HGHT d'un .ttile = valeur × height_scale + height_offset
+    (par exemple × 0,03125 − 204,78125).
+    """
+    from lrs2_parser import parse_iff_chunks
+    data = Path(terr_path).read_bytes()
+    chunks = parse_iff_chunks(data)
+    if "HEAD" not in chunks or chunks["HEAD"][1] < 28:
+        raise ValueError(f"Chunk HEAD introuvable ou trop court dans {terr_path}")
+    off = chunks["HEAD"][0]
+    vx, vz, bv, bpt = struct.unpack_from("<IIII", data, off)
+    cell, scale, offset = struct.unpack_from("<fff", data, off + 16)
+    return {"verts_x": vx, "verts_z": vz, "block_verts": bv, "blocks_per_tile": bpt,
+            "cell": cell, "height_scale": scale, "height_offset": offset}
+
+# -------------------------------------------------------------------------------
 if __name__ == "__main__":
     import sys
     path = sys.argv[1] if len(sys.argv) > 1 else "Terrain.terr"

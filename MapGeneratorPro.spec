@@ -62,6 +62,7 @@ a = Analysis(
         'biomes_climat',
         'eau_layers',
         'bterr_reader',
+        'altitudes_jeu',
         'project_reader',
         'reforger_emat_parser',
         'satmap_v2_textured_v2',
