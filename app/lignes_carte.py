@@ -20,6 +20,8 @@ taille : eau_fond.eau_du_fond), et sur les altitudes du jeu (.ttile, altitudes_j
   calculer_talus(heights, side, eau, port, log)               → lignes TALUS
   calculer_quais(port, side, eau, log)                        → lignes QUAY et PONTOON
   preparer_confs(addon_dir, monde, talus, quais)              → scripts et .conf/.meta à écrire et à retirer
+  ajouter_ressource(plan, addon_dir, chemin, texte, guid)     → ajoute une ressource (config de carte) au plan
+  controles(addon_dir, index, config_carte, ecrire)           → rapport avant installation
   ecrire_confs(addon_dir, plan, sauvegarde)                   → écrit le plan (anciens fichiers sauvegardés)
   apercu(fond_png, side, lignes, fenetre, out, px_par_m)      → PNG des lignes sur le fond, sur une fenêtre
 
@@ -622,6 +624,100 @@ def preparer_confs(addon_dir, monde: str, talus=None, quais=None) -> dict:
             del ecrire[rel]
             inchanges += 1
     return {"ecrire": ecrire, "retirer": retirer, "jeux": jeux, "index": f"{{{gi}}}{index}", "inchanges": inchanges}
+
+
+_REF_CONFIG = re.compile(rb'(m_s\w*MapConfigPath)\s+"(?:\{([0-9A-F]{16})\})?([^"]+)"')
+
+
+def references_configs(addon_dir) -> list:
+    """Configs de carte choisies par les modes de jeu (SCR_MapConfigComponent) dans les .layer et .ent du mod :
+    [{"fichier", "attribut", "guid", "chemin"}]."""
+    racine = Path(addon_dir)
+    out = []
+    for f in sorted(list(racine.rglob("*.layer")) + list(racine.rglob("*.ent"))):
+        if ".git" in f.parts:
+            continue
+        try:
+            data = f.read_bytes()
+        except OSError:
+            continue
+        if b"MapConfigPath" not in data:
+            continue
+        for m in _REF_CONFIG.finditer(data):
+            out.append({"fichier": f.relative_to(racine).as_posix(), "attribut": m.group(1).decode(),
+                        "guid": (m.group(2) or b"").decode(), "chemin": m.group(3).decode("utf-8", "replace")})
+    return out
+
+
+def ajouter_ressource(plan: dict, addon_dir, chemin: str, texte: str, guid_connu: str = "") -> str:
+    """Ajoute au plan une ressource et son .meta : GUID du .meta existant, sinon guid_connu (référence déjà présente
+    dans le mod), sinon nouveau. Fichiers déjà identiques laissés de côté. Renvoie le ResourceName."""
+    racine = Path(addon_dir)
+    mp = racine / (chemin + ".meta")
+    g = _guid_meta(mp.read_text(encoding="utf-8")) if mp.is_file() else None
+    nouveaux = {chemin: texte}
+    if g is None:
+        g = guid_connu or secrets.token_hex(8).upper()
+        nouveaux[chemin + ".meta"] = _meta(chemin, g)
+    for rel, t in nouveaux.items():
+        f = racine / rel
+        if f.is_file() and f.read_bytes() == t.encode("utf-8"):
+            plan["inchanges"] += 1
+        else:
+            plan["ecrire"][rel] = t
+    return f"{{{g}}}{chemin}"
+
+
+def controles(addon_dir, index: str, config_carte: str, ecrire: dict) -> list:
+    """Contrôles avant installation : [{"niveau": "ok" | "info" | "attention", "texte"}].
+
+    index : ResourceName de l'index des lignes ; config_carte : ResourceName de la config de carte installée avec
+    le module ; ecrire : fichiers du plan (pour lire la config telle qu'elle sera).
+    """
+    racine = Path(addon_dir)
+    out = []
+    # autres scripts du mod qui dessinent des éléments de carte (ancien prototype de lignes, par exemple)
+    nos = {r for r in fichiers_script()}
+    autres = [f.relative_to(racine).as_posix() for f in sorted((racine / "Scripts").rglob("*.c"))
+              if f.relative_to(racine).as_posix() not in nos
+              and b"CreateCustomMapItem" in f.read_bytes()] if (racine / "Scripts").is_dir() else []
+    for a in autres:
+        out.append({"niveau": "attention", "texte": f"{a} dessine aussi des éléments sur la carte : si c'est une "
+                    f"ancienne version des lignes, retirez-la (sinon les lignes seraient dessinées deux fois)"})
+    # configs de carte des modes de jeu : le module y est-il ?
+    chemin_cfg = config_carte.split("}", 1)[-1]
+    guid_cfg = config_carte[1:17]
+    refs = references_configs(racine)
+    avec = 0
+    for r in refs:
+        rel = r["chemin"]
+        if rel == chemin_cfg:
+            if r["guid"] and r["guid"] != guid_cfg:
+                out.append({"niveau": "attention", "texte": f"{r['fichier']} : {r['attribut']} vise {rel} avec le GUID "
+                            f"{r['guid']}, différent de son .meta ({guid_cfg}) : référence à refaire dans Workbench"})
+            else:
+                avec += 1
+                out.append({"niveau": "ok", "texte": f"{r['fichier']} : {r['attribut']} = {rel} (lignes affichées)"})
+            continue
+        f = racine / rel
+        txt = ecrire.get(rel) or (f.read_text(encoding="utf-8", errors="replace") if f.is_file() else None)
+        if txt is None:
+            out.append({"niveau": "info", "texte": f"{r['fichier']} : {r['attribut']} = {rel}, absente du mod "
+                        f"(config du jeu de base ou d'un autre mod) : pas de lignes sur cette carte"})
+        elif "MGP_MapLinesModule" in txt or chemin_cfg in txt:
+            ok_index = index.split("}", 1)[-1] in txt or chemin_cfg in txt
+            avec += ok_index
+            out.append({"niveau": "ok" if ok_index else "attention",
+                        "texte": f"{r['fichier']} : {r['attribut']} = {rel}, "
+                        + ("avec le module des lignes" if ok_index else "module des lignes avec un autre index")})
+        else:
+            out.append({"niveau": "info", "texte": f"{r['fichier']} : {r['attribut']} = {rel}, sans le module des "
+                        f"lignes : pas de lignes sur cette carte (à faire hériter de {chemin_cfg} si voulu)"})
+    if not avec:
+        out.append({"niveau": "attention", "texte": f"Aucun mode de jeu n'utilise une config de carte avec les lignes : "
+                    f"dans Workbench, sur l'entité du mode de jeu (SCR_MapConfigComponent), choisir {chemin_cfg} "
+                    f"(Gadget Map Config Path), puis enregistrer le monde"})
+    return out
 
 
 def ecrire_confs(addon_dir, plan: dict, sauvegarde) -> dict:

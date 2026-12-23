@@ -277,6 +277,10 @@ body{background:var(--bg-0);font-family:var(--font-body);color:var(--text);displ
     <label class="tex-filter" style="margin:4px 0 8px;display:inline-flex"><input type="checkbox" id="topo-water" checked> <span data-i18n="topo.water">Lacs et rivières</span></label>
     <label class="tex-filter topo-mil hidden" style="margin:4px 0 8px 16px;display:inline-flex"><input type="checkbox" id="topo-talus" checked> <span data-i18n="topo.talus">Pentes fortes</span>&nbsp;<select id="topo-talus-seuil" style="margin-left:4px"><option value="25">&gt; 25°</option><option value="30" selected>&gt; 30°</option><option value="35">&gt; 35°</option></select></label>
     <label class="tex-filter topo-mil hidden" style="margin:4px 0 8px 16px;display:inline-flex"><input type="checkbox" id="topo-legende"> <span data-i18n="topo.legende">Légende dans le fond</span></label>
+    <div style="margin:0 0 8px">
+      <label class="tex-filter" style="margin:4px 0 0;display:inline-flex"><input type="checkbox" id="topo-l-talus" onchange="topoLignes()"> <span data-i18n="topo.l.talus">Talus dessinés en jeu</span></label>
+      <label class="tex-filter" style="margin:4px 0 0 16px;display:inline-flex"><input type="checkbox" id="topo-l-quais" onchange="topoLignes()"> <span data-i18n="topo.l.quais">Quais dessinés en jeu</span></label>
+    </div>
     <div class="topo-sat"><button class="btn-secondary" style="margin:4px 0 12px" onclick="topoReset()" data-i18n="topo.reset">Réglages par défaut</button></div>
     <div class="divider"></div>
     <div class="section-title" data-i18n="satmap.gen">Generation</div>
@@ -314,6 +318,24 @@ body{background:var(--bg-0);font-family:var(--font-body);color:var(--text);displ
       <button class="btn-primary" id="btn-gen-mapconf" onclick="generateMapConfig()" data-i18n="topo.conf.btn">&#9968; Générer la config des courbes</button>
       <button class="btn-secondary hidden" id="btn-open-mapconf" onclick="openMapConfFolder()" data-i18n="satmap.open.out">&#128193; Ouvrir dossier sortie</button>
       <div id="mapconf-status" class="hidden status"></div>
+    </div>
+    <div class="divider"></div>
+    <div class="section-title" data-i18n="topo.l.title">Lignes vectorielles dans le mod</div>
+    <div class="info-box" data-i18n="topo.l.info">Talus et quais dessinés en jeu.</div>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0">
+      <button class="btn-primary" id="btn-lignes-prep" onclick="lignesPreparer()" data-i18n="topo.l.prep">&#128269; Préparer (essai à blanc)</button>
+      <button class="btn-primary hidden" id="btn-lignes-inst" onclick="lignesInstaller()" data-i18n="topo.l.inst">&#128190; Installer dans le mod</button>
+      <div id="lignes-status" class="hidden status"></div>
+    </div>
+    <div id="lignes-result" class="hidden">
+      <div class="stat-row">
+        <div class="stat-card"><div class="stat-val" id="tl-talus">---</div><div class="stat-lbl" data-i18n="topo.talus.l">Talus</div></div>
+        <div class="stat-card"><div class="stat-val" id="tl-quais">---</div><div class="stat-lbl" data-i18n="topo.quais.l">Quais</div></div>
+        <div class="stat-card"><div class="stat-val" id="tl-pontons">---</div><div class="stat-lbl" data-i18n="topo.pontons.l">Pontons</div></div>
+        <div class="stat-card"><div class="stat-val" id="tl-fichiers">---</div><div class="stat-lbl" data-i18n="topo.l.files">Fichiers à écrire / retirer</div></div>
+      </div>
+      <div class="section-title" data-i18n="topo.l.report">Contrôles</div>
+      <div id="lignes-rapport"></div>
     </div>
   </div>
 
@@ -409,6 +431,7 @@ function startOnce() {
   if (_started || !(window.pywebview && window.pywebview.api) || !window._i18n) return;
   _started = true;
   initApp();
+  topoStyle();   // lignes vectorielles par défaut du style choisi
 }
 window.addEventListener('pywebviewready', startOnce);
 window.addEventListener('load', startOnce);
@@ -677,8 +700,24 @@ function topoReset() {
   });
 }
 
+// Lignes vectorielles par défaut selon le style : militaire = talus et quais, satellite = talus, réaliste = aucune
+var TOPO_LIGNES = { militaire: [true, true], satellite: [true, false], realiste: [false, false] };
+
+function topoLignes() {
+  // talus dessinés en jeu : plus d'ombrage des pentes fortes dans le fond militaire
+  var lt = document.getElementById('topo-l-talus').checked;
+  var cb = document.getElementById('topo-talus');
+  if (lt && !cb.disabled) { cb.dataset.avant = cb.checked ? '1' : '0'; cb.checked = false; }
+  else if (!lt && cb.disabled) cb.checked = cb.dataset.avant !== '0';
+  cb.disabled = lt;
+  document.getElementById('btn-lignes-inst').classList.add('hidden');
+}
+
 function topoStyle() {
   var st = document.getElementById('topo-style').value;
+  document.getElementById('topo-l-talus').checked = TOPO_LIGNES[st][0];
+  document.getElementById('topo-l-quais').checked = TOPO_LIGNES[st][1];
+  topoLignes();
   document.querySelectorAll('#panel-topo .topo-sat').forEach(function(e) { e.classList.toggle('hidden', st !== 'satellite'); });
   document.querySelectorAll('#panel-topo .topo-mil').forEach(function(e) { e.classList.toggle('hidden', st !== 'militaire'); });
   document.querySelectorAll('#panel-topo .topo-real').forEach(function(e) { e.classList.toggle('hidden', st !== 'realiste'); });
@@ -698,7 +737,8 @@ function generateTopo() {
                                          document.getElementById('topo-legende').checked,
                                          (typeof _lang !== 'undefined' ? _lang : 'FR'),
                                          document.getElementById('topo-talus').checked ?
-                                           parseFloat(document.getElementById('topo-talus-seuil').value) : 0).then(function(res) {
+                                           parseFloat(document.getElementById('topo-talus-seuil').value) : 0,
+                                         !document.getElementById('topo-l-quais').checked).then(function(res) {
     btn.disabled = false;
     btn.innerHTML = T('topo.gen.btn');
     if (res && res.ok) {
@@ -867,6 +907,67 @@ function generateMapConfig() {
     }
   }).catch(function(e) {
     showStatus('mapconf-status', 'err', T('topo.error') + ' ' + (e && e.message ? e.message : String(e)));
+  });
+}
+
+function lignesRapport(res) {
+  var box = document.getElementById('lignes-rapport');
+  box.innerHTML = '';
+  var col = { ok: 'var(--ok, #3a3)', info: 'var(--text-3)', attention: 'var(--warn, #c80)' };
+  (res.rapport || []).forEach(function(r) {
+    var d = document.createElement('div');
+    d.className = 'info-box';
+    d.style.borderLeft = '3px solid ' + (col[r.niveau] || col.info);
+    d.textContent = (r.niveau === 'attention' ? '⚠ ' : r.niveau === 'ok' ? '✓ ' : '') + r.texte;
+    box.appendChild(d);
+  });
+}
+
+function lignesPreparer() {
+  if (!window.pywebview) return;
+  var btn = document.getElementById('btn-lignes-prep');
+  var inst = document.getElementById('btn-lignes-inst');
+  inst.classList.add('hidden');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>' + T('loading');
+  showStatus('lignes-status', 'ok', T('topo.l.running'));
+  window.pywebview.api.topo_lignes_preparer(document.getElementById('topo-style').value,
+                                            parseInt(document.getElementById('topo-size').value),
+                                            document.getElementById('topo-l-talus').checked,
+                                            document.getElementById('topo-l-quais').checked,
+                                            document.getElementById('topo-masquer-murs').checked).then(function(res) {
+    btn.disabled = false;
+    btn.innerHTML = T('topo.l.prep');
+    if (!res || !res.ok) { showStatus('lignes-status', 'err', (res && res.error) || T('topo.error')); return; }
+    document.getElementById('tl-talus').textContent = res.talus ? res.talus_n.toLocaleString() + ' (' + res.talus_km + ' km)' : '-';
+    document.getElementById('tl-quais').textContent = res.quais ? res.quais_n.toLocaleString() + ' (' + res.quais_km + ' km)' : '-';
+    document.getElementById('tl-pontons').textContent = res.quais ? res.pontons_n : '-';
+    document.getElementById('tl-fichiers').textContent = res.ecrire.length + ' / ' + res.retirer.length;
+    lignesRapport(res);
+    document.getElementById('lignes-result').classList.remove('hidden');
+    showStatus('lignes-status', 'ok', T('topo.l.ready') + ' ' + res.addon + ' (' + res.seconds + ' s)');
+    if (res.ecrire.length || res.retirer.length) inst.classList.remove('hidden');
+  }).catch(function(e) {
+    btn.disabled = false;
+    btn.innerHTML = T('topo.l.prep');
+    showStatus('lignes-status', 'err', T('topo.error') + ' ' + (e && e.message ? e.message : String(e)));
+  });
+}
+
+function lignesInstaller() {
+  if (!window.pywebview) return;
+  var inst = document.getElementById('btn-lignes-inst');
+  inst.disabled = true;
+  window.pywebview.api.topo_lignes_installer().then(function(res) {
+    inst.disabled = false;
+    if (!res || !res.ok) { showStatus('lignes-status', 'err', (res && res.error) || T('topo.error')); return; }
+    inst.classList.add('hidden');
+    showStatus('lignes-status', 'ok', T('topo.l.done') + ' ' + res.ecrits + ' / ' + res.retires +
+               (res.sauvegarde ? ' — ' + T('topo.l.backup') + ' ' + res.sauvegarde : ''));
+    flashSaved();
+  }).catch(function(e) {
+    inst.disabled = false;
+    showStatus('lignes-status', 'err', T('topo.error') + ' ' + (e && e.message ? e.message : String(e)));
   });
 }
 

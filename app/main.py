@@ -212,6 +212,12 @@ def _heightmap_signature(path: Path) -> dict:
     return {"source_name": path.name, "source_size": st.st_size, "source_mtime": int(st.st_mtime)}
 
 
+def _empreinte(f: Path):
+    """SHA-256 d'un fichier, None s'il n'existe pas (contrôle « fichier inchangé depuis l'essai »)."""
+    import hashlib
+    return hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else None
+
+
 def _terrain_cache(proj: Path):
     """Cache de l'atlas (outputs/cache/terrain_data.npz) : (chemin, None) s'il est utilisable, sinon
     (chemin, "no_cache" | "stale"). « stale » : le cache a été calculé sur une autre heightmap que celle
@@ -1685,6 +1691,11 @@ class Api:
                                          log=self._log)
             if not res.get("ok"):
                 return res
+            # options du fond, relues par les lignes vectorielles (fond et lignes doivent aller ensemble)
+            out.with_suffix(".options.json").write_text(json.dumps(
+                {"style": style, "size": size, "water": bool(water),
+                 "talus": 0 if realiste or not militaire else (30.0 if talus is True else float(talus or 0)),
+                 "traits_port": bool(traits_port) if militaire else True}, ensure_ascii=False), encoding="utf-8")
             Image.MAX_IMAGE_PIXELS = None
             with Image.open(out) as img:
                 img.thumbnail((900, 900), Image.LANCZOS)
@@ -1745,6 +1756,123 @@ class Api:
             return {"ok": True, "path": str(out), "filename": out.name}
         except Exception as e:
             self._log(f"[TOPO] Échec de la config de carte : {type(e).__name__}: {e}")
+            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+    def topo_lignes_preparer(self, style: str = "militaire", size: int = 8192, talus: bool = True,
+                             quais: bool = True, masquer_murs: bool = False) -> dict:
+        """Lignes vectorielles de la carte, essai à blanc : calcule talus et quais sur l'eau du fond (style, taille),
+        prépare les fichiers du mod (scripts, lignes, config de carte avec le module) et le rapport de contrôle.
+        Rien n'est écrit dans le mod ; topo_lignes_installer() écrit ce plan-là."""
+        if not _session["current_project_path"]:
+            return {"ok": False, "error": "Aucun projet ouvert"}
+        try:
+            import time
+            import lignes_carte as lc
+            from fond_topo import MAP_CONFIG_NAME, map_config
+            from layer_port import _addon_root
+            t0 = time.time()
+            _session.pop("topo_lignes", None)
+            proj = Path(_session["current_project_path"])
+            grid = self._get_project_grid()
+            if not grid.get("ok"):
+                return {"ok": False, "error": grid["error"]}
+            rp = self._get_terrain_dirs()
+            if not rp.get("ok"):
+                return {"ok": False, "error": f"Addon invalide : {rp.get('error')}"}
+            if not talus and not quais:
+                return {"ok": False, "error": "Ni talus ni quais cochés : rien à installer"}
+            size = int(size) // 4 * 4
+            data_dir = Path(rp["data_dir"])
+            prefix = project_reader.get_tile_prefix(data_dir)
+            if not prefix.get("ok"):
+                return {"ok": False, "error": prefix.get("error", "Préfixe des tuiles introuvable")}
+            heights = self._heights_for_sea(proj, rp, grid, data_dir, prefix["tile_prefix"], "[TOPO]", jeu=True)
+            if heights is None:
+                return {"ok": False, "error": "Terrain introuvable : les lignes ont besoin des altitudes"}
+            world_dir = Path(rp["terrain_dir"]).parent
+            addon = _addon_root(world_dir)
+            if not (addon / "addon.gproj").is_file():
+                return {"ok": False, "error": f"addon.gproj introuvable au-dessus de {world_dir}"}
+            side = grid["grid_w"] * grid["tile_size_m"]
+            bodies = self._water_bodies(proj, rp, "[TOPO]")
+            port = self._port_layers(world_dir, proj)
+            eau = lc.eau_style(heights, bodies, port, side, size, style)
+            lt = lc.calculer_talus(heights, side, eau, port, log=self._log) if talus else None
+            lq = lc.calculer_quais(port, side, eau, log=self._log) if quais else None
+            plan = lc.preparer_confs(addon, world_dir.name, lt, lq)
+            chemin_cfg = f"Configs/Map/{MAP_CONFIG_NAME}"
+            connu = next((r["guid"] for r in lc.references_configs(addon) if r["chemin"] == chemin_cfg and r["guid"]), "")
+            cfg = lc.ajouter_ressource(plan, addon, chemin_cfg, map_config(bool(masquer_murs), plan["index"]), connu)
+            rapport = lc.controles(addon, plan["index"], cfg, plan["ecrire"])
+            # le fond généré va-t-il avec ces lignes ?
+            nom = f"fond_topo_{size}.png" if style == "satellite" else f"fond_topo_{style}_{size}.png"
+            opt_f = proj / "outputs" / "generated" / (Path(nom).stem + ".options.json")
+            if not opt_f.is_file():
+                rapport.insert(0, {"niveau": "attention", "texte": f"{nom} n'a pas été généré par cette version : "
+                                   f"générez le fond avec les mêmes style et taille (les lignes se calent sur son eau)"})
+            else:
+                opt = json.loads(opt_f.read_text(encoding="utf-8"))
+                if talus and opt.get("talus"):
+                    rapport.insert(0, {"niveau": "attention", "texte": f"{nom} a encore l'ombrage des pentes fortes : "
+                                       f"regénérez-le sans (les talus sont dessinés en jeu)"})
+                if quais and opt.get("traits_port", True) and style == "militaire":
+                    rapport.insert(0, {"niveau": "attention", "texte": f"{nom} a encore les traits de port : "
+                                       f"regénérez-le sans (les quais sont dessinés en jeu)"})
+                if not opt.get("water", True):
+                    rapport.insert(0, {"niveau": "attention", "texte": f"{nom} a été généré sans lacs ni rivières : "
+                                       f"les lignes, elles, en tiennent compte"})
+            plan["etat"] = {rel: _empreinte(addon / rel) for rel in list(plan["ecrire"]) + plan["retirer"]}
+            n_talus = len(lt or [])
+            km_talus = round(sum(t["len"] for t in lt or []) / 1000, 1)
+            n_quais = sum(1 for t in lq or [] if t["style"] == "QUAY")
+            km_quais = round(sum(t["len"] for t in lq or [] if t["style"] == "QUAY") / 1000, 1)
+            n_pontons = sum(1 for t in lq or [] if t["style"] == "PONTOON")
+            cle = {"style": style, "size": size, "talus": bool(talus), "quais": bool(quais), "murs": bool(masquer_murs)}
+            _session["topo_lignes"] = {"cle": cle, "plan": plan, "addon": str(addon), "config": cfg,
+                                       "projet": str(proj)}
+            self._log(f"[TOPO] Lignes prêtes ({style} {size}) : {n_talus} talus ({km_talus} km), {n_quais} quais "
+                      f"({km_quais} km), {n_pontons} pontons ; {len(plan['ecrire'])} fichiers à écrire, "
+                      f"{len(plan['retirer'])} à retirer, {plan['inchanges']} déjà à jour")
+            return {"ok": True, **cle, "addon": str(addon), "talus_n": n_talus, "talus_km": km_talus,
+                    "quais_n": n_quais, "quais_km": km_quais, "pontons_n": n_pontons,
+                    "ecrire": sorted(plan["ecrire"]), "retirer": plan["retirer"], "inchanges": plan["inchanges"],
+                    "index": plan["index"], "config": cfg, "rapport": rapport, "seconds": round(time.time() - t0, 1)}
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            self._log(f"[TOPO] Échec des lignes : {type(e).__name__}: {e}")
+            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+    def topo_lignes_installer(self) -> dict:
+        """Écrit dans le mod le plan préparé par topo_lignes_preparer() (Workbench fermé) ; les fichiers remplacés ou
+        retirés sont d'abord copiés dans outputs/sauvegardes_mod/<date> du projet."""
+        try:
+            import datetime
+            import lignes_carte as lc
+            from eau_layers import workbench_ouvert
+            prep = _session.get("topo_lignes")
+            if not prep or prep["projet"] != _session["current_project_path"]:
+                return {"ok": False, "error": "Préparez d'abord les lignes (essai à blanc)"}
+            if workbench_ouvert():
+                return {"ok": False, "error": "Workbench est ouvert : fermez-le d'abord, puis installez"}
+            addon, plan = Path(prep["addon"]), prep["plan"]
+            for rel, avant in plan["etat"].items():                      # le mod a-t-il changé depuis l'essai ?
+                if _empreinte(addon / rel) != avant:
+                    return {"ok": False, "error": f"{rel} a changé dans le mod depuis l'essai : préparez à nouveau"}
+            proj = Path(prep["projet"])
+            date = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+            sauvegarde = proj / "outputs" / "sauvegardes_mod" / date
+            res = lc.ecrire_confs(addon, plan, sauvegarde)
+            (proj / "outputs" / "generated").mkdir(parents=True, exist_ok=True)
+            (proj / "outputs" / "generated" / "lignes_installees.json").write_text(json.dumps(
+                {**prep["cle"], "date": date, "addon": str(addon), "index": plan["index"], "config": prep["config"],
+                 "ecrits": res["ecrits"], "retires": res["retires"]}, ensure_ascii=False, indent=1), encoding="utf-8")
+            _session.pop("topo_lignes", None)
+            self._log(f"[TOPO] Lignes installées dans {addon.name} : {res['ecrits']} fichiers écrits, "
+                      f"{res['retires']} retirés, {res['sauvegardes']} sauvegardés dans {sauvegarde}")
+            return {**res, "sauvegarde": str(sauvegarde) if res["sauvegardes"] else ""}
+        except Exception as e:
+            self._log(f"[TOPO] Échec de l'installation des lignes : {type(e).__name__}: {e}")
             return {"ok": False, "error": f"{type(e).__name__}: {e}"}
 
     def _fond_realiste(self, proj: Path, rp: dict, grid: dict, satmap: Path, heights, bodies, out: Path,
