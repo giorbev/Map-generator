@@ -6,7 +6,8 @@ Le jeu dessine routes, bâtiments, courbes, quadrillage et noms par-dessus : l'i
 ce qu'il ne sait pas faire, les aplats et le relief. Charte originale inspirée du genre (validée en
 jeu sur deux cartes le 05/11/2026, import en Color Space = ToSRGB) :
 
-  papier    terrain découvert, crème, relief estompé (gdaldem multidirectionnel, relief.py), pas sur l'eau
+  papier    terrain découvert, crème, relief estompé (terrain lissé sur 8 m, gdaldem multidirectionnel, relief.py), pas
+            sur l'eau
   champs    poids des textures Crop_Field peintes dans les tuiles, aplat léger et limite de parcelle
   forêts    arbres des .layer (au moins un arbre pour 60 m² sur 15 m : ni haies ni arbres isolés)
             + textures de forêt peintes, sans liseré de lisière ; 3 verts selon la densité (arbres pour 100 m²
