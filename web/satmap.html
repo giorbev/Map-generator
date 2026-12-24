@@ -741,7 +741,8 @@ function generateTopo() {
                                          document.getElementById('topo-talus').checked ?
                                            parseFloat(document.getElementById('topo-talus-seuil').value) : 0,
                                          !document.getElementById('topo-l-quais').checked,
-                                         document.getElementById('topo-roches').checked).then(function(res) {
+                                         document.getElementById('topo-roches').checked,
+                                         document.getElementById('topo-l-talus').checked).then(function(res) {
     btn.disabled = false;
     btn.innerHTML = T('topo.gen.btn');
     if (res && res.ok) {

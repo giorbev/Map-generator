@@ -248,7 +248,7 @@ def _dessiner_port(img, polys, genres, eau, px, traits=True):
 
 def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, data_dir=None, editor_dir=None,
                             tile_prefix="", surfaces=(), grid_w=32, num_blk=4, trees=None,
-                            water=None, port=None, talus=0, legende=False, traits_port=True, roches=None,
+                            water=None, port=None, talus=0, legende=False, traits_port=True, roches=None, talus_traits=False,
                             lang="FR", log=print) -> dict:
     """Écrit le fond de carte militaire (PNG RGB, nord en haut, taille multiple de 4).
 
@@ -258,6 +258,7 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
     talus : seuil de pente en degrés de l'ombrage des pentes fortes (talus.py), 0 = sans ;
     traits_port : False = traits des quais, des berges bétonnées et des pontons laissés aux lignes vectorielles de
     la carte (lignes_carte.py) ; les aplats, l'eau retirée sous les quais, les escaliers et les bollards restent ;
+    talus_traits : talus dessinés en jeu par les lignes vectorielles, donc une ligne dans la légende ;
     roches : roches.charger_roches (teinte des grandes zones rocheuses, roches.py), None = sans ;
     legende : cartouche de légende (legende.py, langue lang) incrusté dans le coin le plus couvert de mer, largeur
     10 % de l'image ; la légende seule est toujours écrite à côté (legende_militaire.png).
@@ -370,11 +371,11 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
     from legende import dessiner_legende, placer_legende
     coin = None
     if legende:
-        cart = dessiner_legende(lang, max(120, size // 10), talus, roches_ha > 0).astype(np.float32)
+        cart = dessiner_legende(lang, max(120, size // 10), talus, roches_ha > 0, talus_traits).astype(np.float32)
         coin, libre_pct = placer_legende(img, cart, eau == 1)
         log(f"[TOPO] Légende incrustée au coin {coin} ({libre_pct} % de mer sous le cartouche)")
     leg_path = out.with_name("legende_militaire.png")
-    cv2.imwrite(str(leg_path), cv2.cvtColor(dessiner_legende(lang, 620, talus, roches_ha > 0),
+    cv2.imwrite(str(leg_path), cv2.cvtColor(dessiner_legende(lang, 620, talus, roches_ha > 0, talus_traits),
                                             cv2.COLOR_RGB2BGR))
     out.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(out), cv2.cvtColor(np.clip(img, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR))

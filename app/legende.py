@@ -3,10 +3,10 @@
 legende.py — Légende du fond de carte au style militaire années 80 (cartouche)
 
 Ne montre que ce que le fond dessine (forêts en 3 densités, cultures, eau, quais et ports, pentes fortes
-si l'option est cochée), plus une ligne sur le relief et sur ce que le jeu dessine lui-même (courbes de
+si l'option est cochée) et les talus s'ils sont dessinés en jeu (lignes vectorielles), plus une ligne sur le relief et sur ce que le jeu dessine lui-même (courbes de
 niveau de la config générée par MGP, routes, bâtiments, murs, noms). Mêmes couleurs que fond_militaire.
 
-  dessiner_legende(lang, largeur, talus, roches) → image RGB (numpy) du cartouche
+  dessiner_legende(lang, largeur, talus, roches, talus_traits) → image RGB (numpy) du cartouche
   placer_legende(img, cartouche, libre)      → incruste le cartouche dans le coin le plus libre (mer, vide)
 """
 
@@ -28,6 +28,7 @@ TEXTES = {
         "bois": "Ponton en bois",
         "digue": "Digue en blocs",
         "talus": "Pente forte (plus de {s}°)",
+        "talus_traits": "Talus (barbules vers le bas)",
         "roches": "Zone rocheuse",
         "relief": "Relief estompé, lumière nord-ouest",
         "courbes": "Courbes : 2 / 10 / 20 / 25 / 50 m selon le zoom",
@@ -45,6 +46,7 @@ TEXTES = {
         "bois": "Wooden jetty",
         "digue": "Breakwater",
         "talus": "Steep slope (over {s}°)",
+        "talus_traits": "Embankment (ticks point downhill)",
         "roches": "Rocky area",
         "relief": "Hillshade, light from north-west",
         "courbes": "Contours: 2 / 10 / 20 / 25 / 50 m by zoom",
@@ -52,6 +54,7 @@ TEXTES = {
     },
 }
 CADRE = (40, 36, 30)
+TALUS_TRAIT = (200, 155, 104)      # couleur à l'écran de s_TalusColor (MGP_MapLines.c, valeurs linéaires), mesurée en jeu
 
 
 def _police(taille):
@@ -63,10 +66,12 @@ def _police(taille):
     return ImageFont.load_default(size=taille)
 
 
-def dessiner_legende(lang: str = "FR", largeur: int = 620, talus: float = 0, roches: bool = False) -> np.ndarray:
+def dessiner_legende(lang: str = "FR", largeur: int = 620, talus: float = 0, roches: bool = False,
+                     talus_traits: bool = False) -> np.ndarray:
     """Cartouche de légende (RGB uint8), largeur en pixels ; la hauteur suit le nombre de lignes.
 
-    talus : seuil de l'ombrage des pentes fortes en degrés (0 = pas de ligne) ; roches : ligne des zones rocheuses.
+    talus : seuil de l'ombrage des pentes fortes en degrés (0 = pas de ligne) ; roches : ligne des zones rocheuses ;
+    talus_traits : ligne des talus dessinés en jeu par les lignes vectorielles (lignes_carte.py).
     """
     T = TEXTES.get(str(lang).upper(), TEXTES["FR"])
     k = largeur / 620.0
@@ -76,6 +81,8 @@ def dessiner_legende(lang: str = "FR", largeur: int = 620, talus: float = 0, roc
               ("escalier", None), ("bollard", None), ("bois", None), ("digue", None)]
     if talus:
         lignes += [("talus", None)]
+    if talus_traits:
+        lignes += [("talus_traits", None)]
     if roches:
         lignes += [("roches", None)]
     notes = [T["relief"], T["courbes"], T["jeu"]]
@@ -134,6 +141,13 @@ def dessiner_legende(lang: str = "FR", largeur: int = 620, talus: float = 0, roc
             d.rectangle([x0, y0, x1, y1], fill=fm.EAU)
             d.rectangle([x0, y0 + int(6 * k), x1, y1 - int(6 * k)], fill=fm.DIGUE)
             txt = T["digue"]
+        elif cle == "talus_traits":                              # trait du haut et barbules vers le bas, comme en jeu
+            d.rectangle([x0, y0, x1, y1], fill=fm.PAPIER)
+            yt = ym - int(6 * k)
+            d.line([x0, yt, x1, yt], fill=TALUS_TRAIT, width=max(2, int(4 * k)))
+            for xx in range(x0 + int(4 * k), x1, max(4, int(9 * k))):
+                d.line([xx, yt, xx, yt + int(13 * k)], fill=TALUS_TRAIT, width=max(1, int(2 * k)))
+            txt = T["talus_traits"]
         elif cle == "roches":                                    # teinte du fond et symbole du jeu
             from roches import FORCE, TEINTE as ROCHE
             d.rectangle([x0, y0, x1, y1], fill=tuple(int(p * (1 - FORCE) + t * FORCE) for p, t in zip(fm.PAPIER, ROCHE)))
