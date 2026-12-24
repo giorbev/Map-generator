@@ -90,7 +90,7 @@ Dans MGP, onglet **TOPO**, bouton **Générer la config des courbes** : écrit `
 
 | Zoom | `m_fContourDensity` | `m_fMajorContourDensity` |
 |---|---|---|
-| 1 (le plus proche) | 5 m | 25 m |
+| 1 (le plus proche) | 2 m | 10 m |
 | 2 | 10 m | 50 m |
 | 3 | 20 m | 100 m |
 | 4 | 25 m | 100 m |

@@ -123,8 +123,8 @@ MAP_CONFIG = """SCR_MapConfig : "{1B8AC767E06A0ACD}Configs/Map/MapFullscreen.con
  m_LayersConfig SCR_MapLayersBase "{58C8DDC97E580BED}" : "{3CAC09C3E89190F7}Configs/Map/MapLayersDefault.conf" {
   m_aLayers {
    SCR_LayerConfiguration "{54D50001FDCE8F33}" {
-    m_fContourDensity 5
-    m_fMajorContourDensity 25
+    m_fContourDensity 2
+    m_fMajorContourDensity 10
    }
    SCR_LayerConfiguration "{54D50001FDAC5B34}" {
     m_fContourDensity 10

@@ -30,7 +30,7 @@ TEXTES = {
         "talus": "Pente forte (plus de {s}°)",
         "roches": "Zone rocheuse",
         "relief": "Relief estompé, lumière nord-ouest",
-        "courbes": "Courbes : 5 / 10 / 20 / 25 / 50 m selon le zoom",
+        "courbes": "Courbes : 2 / 10 / 20 / 25 / 50 m selon le zoom",
         "jeu": "Routes, bâtiments, murs, noms : carte du jeu",
     },
     "EN": {
@@ -47,7 +47,7 @@ TEXTES = {
         "talus": "Steep slope (over {s}°)",
         "roches": "Rocky area",
         "relief": "Hillshade, light from north-west",
-        "courbes": "Contours: 5 / 10 / 20 / 25 / 50 m by zoom",
+        "courbes": "Contours: 2 / 10 / 20 / 25 / 50 m by zoom",
         "jeu": "Roads, buildings, walls, names: game map",
     },
 }
