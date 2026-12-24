@@ -135,6 +135,11 @@ class MGP_MapLines
 	protected static ref array<int> s_aPending = {};
 	protected static int s_iPendingPos;
 
+	// Removed items, hidden and kept for reuse: the engine never frees a custom map item, even after
+	// MapItem.Recycle(), and every item left on the map costs frame time, map closed included (measured).
+	protected static ref array<ref MapItem> s_aFreePoints = {};
+	protected static ref array<ref MapItem> s_aFreeSymbols = {};
+
 	// Statistics of the current batch (debug log)
 	protected static int s_iStatAdded;
 	protected static int s_iStatRemoved;
@@ -435,9 +440,9 @@ class MGP_MapLines
 			if (!entry.IsDrawn())
 				return;
 
-			RecycleItems(entry.m_aBarbItems);
+			ReleaseItems(entry.m_aBarbItems, false);
 			entry.m_aBarbItems = null;
-			RecycleItems(entry.m_aItems);
+			ReleaseItems(entry.m_aItems, entry.m_Line.m_eStyle == MGP_EMapLineStyle.ROCKS);
 			entry.m_aItems = null;
 			s_aDrawn.RemoveItem(entryIndex);
 			s_iStatRemoved++;
@@ -460,7 +465,7 @@ class MGP_MapLines
 		}
 		else if (!wantBarbs && entry.HasBarbs())
 		{
-			RecycleItems(entry.m_aBarbItems);
+			ReleaseItems(entry.m_aBarbItems, false);
 			entry.m_aBarbItems = null;
 			s_iStatBarbs++;
 		}
@@ -476,6 +481,8 @@ class MGP_MapLines
 			s_aEntries[entryIndex].m_aBarbItems = null;
 		}
 
+		s_aFreePoints.Clear();
+		s_aFreeSymbols.Clear();
 		s_aDrawn.Clear();
 		s_aPending.Clear();
 		s_iPendingPos = 0;
@@ -492,9 +499,9 @@ class MGP_MapLines
 		foreach (int entryIndex : s_aDrawn)
 		{
 			MGP_MapLineEntry entry = s_aEntries[entryIndex];
-			RecycleItems(entry.m_aBarbItems);
+			ReleaseItems(entry.m_aBarbItems, false);
 			entry.m_aBarbItems = null;
-			RecycleItems(entry.m_aItems);
+			ReleaseItems(entry.m_aItems, entry.m_Line.m_eStyle == MGP_EMapLineStyle.ROCKS);
 			entry.m_aItems = null;
 		}
 
@@ -509,10 +516,15 @@ class MGP_MapLines
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected static void RecycleItems(array<ref MapItem> items)
+	//! Hides the items of a line and keeps them for the next lines to draw.
+	protected static void ReleaseItems(array<ref MapItem> items, bool symbols)
 	{
 		if (!items)
 			return;
+
+		array<ref MapItem> freeItems = s_aFreePoints;
+		if (symbols)
+			freeItems = s_aFreeSymbols;
 
 		foreach (MapItem item : items)
 		{
@@ -520,8 +532,25 @@ class MGP_MapLines
 				continue;
 
 			item.ClearLinks();
-			item.Recycle();
+			item.SetVisible(false);
+			freeItems.Insert(item);
 		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Takes back a removed item, already set up, and shows it at X, Z; null when there is none left.
+	protected static MapItem ReuseItem(array<ref MapItem> freeItems, float x, float z, array<ref MapItem> items)
+	{
+		int last = freeItems.Count() - 1;
+		if (last < 0)
+			return null;
+
+		MapItem item = freeItems[last];
+		items.Insert(item);
+		freeItems.Remove(last);
+		item.SetPos(x, z);
+		item.SetVisible(true);
+		return item;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -652,6 +681,9 @@ class MGP_MapLines
 		float scale = (ROCKS_ICON_SIZE / quadSize) / referencePPU;
 		for (int i = 0; i + 1 < pts.Count(); i += 2)
 		{
+			if (ReuseItem(s_aFreeSymbols, pts[i], pts[i + 1], items))
+				continue;
+
 			MapItem item = mapEntity.CreateCustomMapItem();
 			if (!item)
 				return;
@@ -682,7 +714,11 @@ class MGP_MapLines
 	//! Creates an anchor item without icon or text at X, Z.
 	protected static MapItem CreatePoint(SCR_MapEntity mapEntity, float x, float z, array<ref MapItem> items)
 	{
-		MapItem item = mapEntity.CreateCustomMapItem();
+		MapItem item = ReuseItem(s_aFreePoints, x, z, items);
+		if (item)
+			return item;
+
+		item = mapEntity.CreateCustomMapItem();
 		if (!item)
 			return null;
 
