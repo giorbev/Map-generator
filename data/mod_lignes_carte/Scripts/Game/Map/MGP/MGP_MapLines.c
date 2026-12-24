@@ -1,4 +1,5 @@
-// Map Generator Pro: vector lines on the 2D map (talus, quays, pontoons), drawn with custom map items linked together.
+// Map Generator Pro: vector lines on the 2D map (talus, quays, pontoons), drawn with custom map items linked together,
+// and rock symbols (custom map items with the game's own icon).
 // Data: line set configs listed in an index config (classes in MGP_MapLineData.c), written by Map Generator Pro.
 // Entry point: MGP_MapLinesModule, added to the m_aModules of a map config with the index of the map (Map Generator
 // Pro writes it in the map config it generates). The data is loaded once per index; map items are created only for
@@ -94,11 +95,20 @@ class MGP_MapLines
 	static const float PONTOON_WIDTH = 1.5;
 	static const int PONTOON_MAX_LAYER = 1;
 
+	// Rock symbols: the game shows MDT_ROCKS on layers 0 to 2 (MapDescriptorVisibilityDefault.conf).
+	static const string ROCKS_ICON = "rocks";
+	static const float ROCKS_ICON_SIZE = 30;	// pixels, as in MapDescriptorDefaults.conf
+	static const float ROCKS_ICON_MIN_SCALE = 0.75;
+	static const float ROCKS_ICON_MAX_SCALE = 1.5;
+	static const int ROCKS_MAX_LAYER = 2;
+
 	// Streaming grid (terrain tile size) and extra ring of cells drawn around the view.
 	static const float CELL_SIZE = 512;
 	static const int CELL_MARGIN = 1;
 	// Above this many visible cells nothing is drawn (safety net for zoomed-out views).
 	static const int MAX_VISIBLE_CELLS = 100;
+	// Same limit for the rock symbols, far fewer than the lines.
+	static const int MAX_VISIBLE_CELLS_ROCKS = 400;
 	// Time spent creating or removing map items per frame (ms); at least one line is handled per frame.
 	static const int FRAME_BUDGET_MS = 4;
 
@@ -137,6 +147,8 @@ class MGP_MapLines
 	// Talus: IGN bistre hue, darker than the contour lines (m_LandColor 0.8 0.51 0.27) to stand out.
 	protected static ref Color s_TalusColor = new Color(0.58, 0.33, 0.14, 1);
 	protected static ref Color s_PontoonColor = new Color(0.43, 0.33, 0.22, 1);
+	// Dark brown: not to be mistaken for the black triangles of the summits.
+	protected static ref Color s_RocksColor = new Color(0.156, 0.065, 0.025, 1);
 
 	//------------------------------------------------------------------------------------------------
 	//! Loads the line sets listed in the index config and builds the cell index, once per index.
@@ -170,7 +182,10 @@ class MGP_MapLines
 			s_aSets.Insert(lineSet);
 			foreach (MGP_MapLine line : lineSet.m_aLines)
 			{
-				if (!line.m_aPoints || line.m_aPoints.Count() < 4)
+				if (!line.m_aPoints || line.m_aPoints.Count() < 2)
+					continue;
+
+				if (line.m_eStyle != MGP_EMapLineStyle.ROCKS && line.m_aPoints.Count() < 4)
 					continue;
 
 				MGP_MapLineEntry entry = new MGP_MapLineEntry(line);
@@ -230,8 +245,15 @@ class MGP_MapLines
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected static int MaxLayer(MGP_EMapLineStyle style)
+	protected static int MaxLayer(MGP_MapLine line)
 	{
+		if (line.m_iMaxLayer >= 0)
+			return line.m_iMaxLayer;
+
+		MGP_EMapLineStyle style = line.m_eStyle;
+		if (style == MGP_EMapLineStyle.ROCKS)
+			return ROCKS_MAX_LAYER;
+
 		if (style == MGP_EMapLineStyle.QUAY)
 			return QUAY_MAX_LAYER;
 
@@ -287,7 +309,9 @@ class MGP_MapLines
 		s_iGeneration++;
 
 		array<int> wanted = {};
-		if ((maxX - minX + 1) * (maxZ - minZ + 1) <= MAX_VISIBLE_CELLS)
+		int cellCount = (maxX - minX + 1) * (maxZ - minZ + 1);
+		bool rocksOnly = cellCount > MAX_VISIBLE_CELLS;
+		if (cellCount <= MAX_VISIBLE_CELLS_ROCKS)
 		{
 			for (int cx = minX; cx <= maxX; cx++)
 			{
@@ -300,7 +324,10 @@ class MGP_MapLines
 					foreach (int entryIndex : cellEntries)
 					{
 						MGP_MapLineEntry entry = s_aEntries[entryIndex];
-						if (entry.m_iWanted == s_iGeneration || layer < 0 || layer > MaxLayer(entry.m_Line.m_eStyle))
+						if (entry.m_iWanted == s_iGeneration || layer < 0 || layer > MaxLayer(entry.m_Line))
+							continue;
+
+						if (rocksOnly && entry.m_Line.m_eStyle != MGP_EMapLineStyle.ROCKS)
 							continue;
 
 						entry.m_iWanted = s_iGeneration;
@@ -523,6 +550,12 @@ class MGP_MapLines
 				DrawPolyline(mapEntity, line.m_aPoints, PONTOON_WIDTH, s_PontoonColor, entry.m_aItems);
 				break;
 			}
+
+			case MGP_EMapLineStyle.ROCKS:
+			{
+				DrawSymbols(mapEntity, line.m_aPoints, entry.m_aItems);
+				break;
+			}
 		}
 	}
 
@@ -603,6 +636,45 @@ class MGP_MapLines
 			}
 
 			carry = t - segLength;
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	//! Draws the game's rock symbol at each point of a flat X, Z list.
+	protected static void DrawSymbols(SCR_MapEntity mapEntity, array<float> pts, array<ref MapItem> items)
+	{
+		// Same scale computation as SCR_DescriptorDefIcon.SetDefaults.
+		int quadSize = SCR_DescriptorDefaultsBase.s_iImageSetIconSize;
+		float referencePPU = SCR_DescriptorDefaultsBase.s_fReferencePPU;
+		if (quadSize <= 0 || referencePPU <= 0)
+			return;
+
+		float scale = (ROCKS_ICON_SIZE / quadSize) / referencePPU;
+		for (int i = 0; i + 1 < pts.Count(); i += 2)
+		{
+			MapItem item = mapEntity.CreateCustomMapItem();
+			if (!item)
+				return;
+
+			item.SetBaseType(EMapDescriptorType.MDT_ROCKS);
+			item.SetImageDef(ROCKS_ICON);
+			item.SetPos(pts[i], pts[i + 1]);
+			item.SetVisible(true);
+
+			MapDescriptorProps props = item.GetProps();
+			if (props)
+			{
+				props.SetImageDef(ROCKS_ICON);
+				props.SetIconSize(scale, ROCKS_ICON_MIN_SCALE * scale, ROCKS_ICON_MAX_SCALE * scale);
+				props.SetFrontColor(s_RocksColor);
+				props.SetIconVisible(true);
+				props.SetTextVisible(false);
+				props.SetVisible(true);
+				props.Activate(true);
+				item.SetProps(props);
+			}
+
+			items.Insert(item);
 		}
 	}
 

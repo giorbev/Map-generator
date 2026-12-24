@@ -7,7 +7,8 @@ enum MGP_EMapLineStyle
 {
 	QUAY,		//!< quay face, teeth toward the water (left of travel)
 	TALUS,		//!< talus (IGN style), top edge with downslope barbs
-	PONTOON		//!< wooden pontoon outline
+	PONTOON,	//!< wooden pontoon outline
+	ROCKS		//!< rock symbols of the game, one per point (no line)
 }
 
 //! One polyline of the 2D map.
@@ -17,7 +18,10 @@ class MGP_MapLine
 	[Attribute("0", UIWidgets.ComboBox, "Drawing style", enums: ParamEnumArray.FromEnum(MGP_EMapLineStyle))]
 	MGP_EMapLineStyle m_eStyle;
 
-	[Attribute(desc: "Polyline points as a flat world X, Z list")]
+	[Attribute("-1", desc: "Last zoom layer where it is shown (0 = most zoomed in), -1 = default of the style")]
+	int m_iMaxLayer;
+
+	[Attribute(desc: "Polyline points (or symbol positions) as a flat world X, Z list")]
 	ref array<float> m_aPoints;
 
 	[Attribute(desc: "Talus barbs as a flat x1, z1, x2, z2 list (top point, foot point)")]
