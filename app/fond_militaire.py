@@ -9,6 +9,7 @@ jeu sur deux cartes le 05/11/2026, import en Color Space = ToSRGB) :
   papier    terrain découvert, crème, relief estompé (terrain lissé sur 8 m, gdaldem multidirectionnel, relief.py), pas
             sur l'eau
   champs    poids des textures Crop_Field peintes dans les tuiles, aplat léger et limite de parcelle
+  roches    option (roches.py) : teinte des grandes zones rocheuses (gros rochers des .layer), symboles laissés au jeu
   forêts    arbres des .layer (au moins un arbre pour 60 m² sur 15 m : ni haies ni arbres isolés)
             + textures de forêt peintes, sans liseré de lisière ; 3 verts selon la densité (arbres pour 100 m²
             sur 30 m) : clairsemé < 2, moyen 2 à 3, dense > 3 (textures peintes sans arbres : moyen)
@@ -247,7 +248,7 @@ def _dessiner_port(img, polys, genres, eau, px, traits=True):
 
 def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, data_dir=None, editor_dir=None,
                             tile_prefix="", surfaces=(), grid_w=32, num_blk=4, trees=None,
-                            water=None, port=None, talus=0, legende=False, traits_port=True,
+                            water=None, port=None, talus=0, legende=False, traits_port=True, roches=None,
                             lang="FR", log=print) -> dict:
     """Écrit le fond de carte militaire (PNG RGB, nord en haut, taille multiple de 4).
 
@@ -257,10 +258,11 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
     talus : seuil de pente en degrés de l'ombrage des pentes fortes (talus.py), 0 = sans ;
     traits_port : False = traits des quais, des berges bétonnées et des pontons laissés aux lignes vectorielles de
     la carte (lignes_carte.py) ; les aplats, l'eau retirée sous les quais, les escaliers et les bollards restent ;
+    roches : roches.charger_roches (teinte des grandes zones rocheuses, roches.py), None = sans ;
     legende : cartouche de légende (legende.py, langue lang) incrusté dans le coin le plus couvert de mer, largeur
     10 % de l'image ; la légende seule est toujours écrite à côté (legende_militaire.png).
     Renvoie {"ok", "path", "size", "foret_ha", "foret_classes_ha" [clairsemé, moyen, dense], "champs_ha", "port",
-    "talus_ha" (pentes au-delà du seuil), "water_ha", "sea_pct", "seconds"}.
+    "talus_ha" (pentes au-delà du seuil), "roches_ha" (zones rocheuses), "water_ha", "sea_pct", "seconds"}.
     """
     t0 = time.time()
     from eau_fond import altitudes_fond, eau_du_fond
@@ -344,6 +346,12 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
         ombrer(img, a)
         talus_ha = ha(a >= 0.5)
         log(f"[TOPO] Pentes fortes (plus de {talus:g}°) ombrées : {talus_ha} ha")
+    roches_ha = 0
+    if roches is not None and len(roches):
+        from roches import teinter, zones_roches
+        zr = zones_roches(roches, eau == 1, side, log=log)
+        teinter(img, zr, eau, side)
+        roches_ha = round(float(zr.mean()) * side * side / 1e4)
     _poser(img, _lisse(eau, 1.5 / px), EAU, EAU_BORD, ep=1.2)
     if nb_port:
         berge = G_ == "berge"
@@ -362,17 +370,18 @@ def generate_fond_militaire(heights, output_path, terrain_size_m, size=4096, dat
     from legende import dessiner_legende, placer_legende
     coin = None
     if legende:
-        cart = dessiner_legende(lang, max(120, size // 10), talus).astype(np.float32)
+        cart = dessiner_legende(lang, max(120, size // 10), talus, roches_ha > 0).astype(np.float32)
         coin, libre_pct = placer_legende(img, cart, eau == 1)
         log(f"[TOPO] Légende incrustée au coin {coin} ({libre_pct} % de mer sous le cartouche)")
     leg_path = out.with_name("legende_militaire.png")
-    cv2.imwrite(str(leg_path), cv2.cvtColor(dessiner_legende(lang, 620, talus),
+    cv2.imwrite(str(leg_path), cv2.cvtColor(dessiner_legende(lang, 620, talus, roches_ha > 0),
                                             cv2.COLOR_RGB2BGR))
     out.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(out), cv2.cvtColor(np.clip(img, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR))
     secs = round(time.time() - t0, 1)
     res = {"ok": True, "path": str(out), "size": size, "foret_ha": ha(foret), "foret_classes_ha": foret_cl,
-           "champs_ha": ha(champ), "port": nb_port, "talus_ha": talus_ha, "legende_coin": coin,
+           "champs_ha": ha(champ), "port": nb_port, "talus_ha": talus_ha, "roches_ha": roches_ha,
+           "legende_coin": coin,
            "legende_path": str(leg_path),
            "water_ha": water_ha, "sea_pct": sea_pct, "seconds": secs}
     log(f"[TOPO] Fond militaire écrit : {out.name} ({size} px, forêts {res['foret_ha']} ha (clairsemé / moyen / dense "

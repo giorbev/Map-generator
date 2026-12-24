@@ -6,7 +6,7 @@ Ne montre que ce que le fond dessine (forêts en 3 densités, cultures, eau, qua
 si l'option est cochée), plus une ligne sur le relief et sur ce que le jeu dessine lui-même (courbes de
 niveau de la config générée par MGP, routes, bâtiments, murs, noms). Mêmes couleurs que fond_militaire.
 
-  dessiner_legende(lang, largeur, talus)     → image RGB (numpy) du cartouche
+  dessiner_legende(lang, largeur, talus, roches) → image RGB (numpy) du cartouche
   placer_legende(img, cartouche, libre)      → incruste le cartouche dans le coin le plus libre (mer, vide)
 """
 
@@ -28,6 +28,7 @@ TEXTES = {
         "bois": "Ponton en bois",
         "digue": "Digue en blocs",
         "talus": "Pente forte (plus de {s}°)",
+        "roches": "Zone rocheuse",
         "relief": "Relief estompé, lumière nord-ouest",
         "courbes": "Courbes : 5 / 10 / 20 / 25 / 50 m selon le zoom",
         "jeu": "Routes, bâtiments, murs, noms : carte du jeu",
@@ -44,6 +45,7 @@ TEXTES = {
         "bois": "Wooden jetty",
         "digue": "Breakwater",
         "talus": "Steep slope (over {s}°)",
+        "roches": "Rocky area",
         "relief": "Hillshade, light from north-west",
         "courbes": "Contours: 5 / 10 / 20 / 25 / 50 m by zoom",
         "jeu": "Roads, buildings, walls, names: game map",
@@ -61,10 +63,10 @@ def _police(taille):
     return ImageFont.load_default(size=taille)
 
 
-def dessiner_legende(lang: str = "FR", largeur: int = 620, talus: float = 0) -> np.ndarray:
+def dessiner_legende(lang: str = "FR", largeur: int = 620, talus: float = 0, roches: bool = False) -> np.ndarray:
     """Cartouche de légende (RGB uint8), largeur en pixels ; la hauteur suit le nombre de lignes.
 
-    talus : seuil de l'ombrage des pentes fortes en degrés (0 = pas de ligne).
+    talus : seuil de l'ombrage des pentes fortes en degrés (0 = pas de ligne) ; roches : ligne des zones rocheuses.
     """
     T = TEXTES.get(str(lang).upper(), TEXTES["FR"])
     k = largeur / 620.0
@@ -74,6 +76,8 @@ def dessiner_legende(lang: str = "FR", largeur: int = 620, talus: float = 0) -> 
               ("escalier", None), ("bollard", None), ("bois", None), ("digue", None)]
     if talus:
         lignes += [("talus", None)]
+    if roches:
+        lignes += [("roches", None)]
     notes = [T["relief"], T["courbes"], T["jeu"]]
     h = marge * 2 + int(48 * k) + pas * len(lignes) + int(14 * k) + int(30 * k) * len(notes)
     im = Image.new("RGB", (largeur, h), fm.PAPIER)
@@ -130,6 +134,12 @@ def dessiner_legende(lang: str = "FR", largeur: int = 620, talus: float = 0) -> 
             d.rectangle([x0, y0, x1, y1], fill=fm.EAU)
             d.rectangle([x0, y0 + int(6 * k), x1, y1 - int(6 * k)], fill=fm.DIGUE)
             txt = T["digue"]
+        elif cle == "roches":                                    # teinte du fond et symbole du jeu
+            from roches import FORCE, TEINTE as ROCHE
+            d.rectangle([x0, y0, x1, y1], fill=tuple(int(p * (1 - FORCE) + t * FORCE) for p, t in zip(fm.PAPIER, ROCHE)))
+            for cx, r in ((x0 + sw * 0.42, 9 * k), (x0 + sw * 0.62, 5 * k)):
+                d.polygon([(cx - r * 0.75, ym + 9 * k), (cx, ym + 9 * k - 2 * r), (cx + r * 0.75, ym + 9 * k)], fill=(110, 72, 44))
+            txt = T["roches"]
         else:                                                    # pentes fortes
             from talus import TEINTE                             # papier → pleine ombre, de gauche à droite
             for xx in range(x0, x1 + 1):

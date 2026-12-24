@@ -277,6 +277,7 @@ body{background:var(--bg-0);font-family:var(--font-body);color:var(--text);displ
     <label class="tex-filter" style="margin:4px 0 8px;display:inline-flex"><input type="checkbox" id="topo-water" checked> <span data-i18n="topo.water">Lacs et rivières</span></label>
     <label class="tex-filter topo-mil hidden" style="margin:4px 0 8px 16px;display:inline-flex"><input type="checkbox" id="topo-talus" checked> <span data-i18n="topo.talus">Pentes fortes</span>&nbsp;<select id="topo-talus-seuil" style="margin-left:4px"><option value="25">&gt; 25°</option><option value="30" selected>&gt; 30°</option><option value="35">&gt; 35°</option></select></label>
     <label class="tex-filter topo-mil hidden" style="margin:4px 0 8px 16px;display:inline-flex"><input type="checkbox" id="topo-legende"> <span data-i18n="topo.legende">Légende dans le fond</span></label>
+    <label class="tex-filter topo-mil hidden" style="margin:4px 0 8px 16px;display:inline-flex"><input type="checkbox" id="topo-roches" checked onchange="topoLignes()"> <span data-i18n="topo.roches">Zones rocheuses (teinte et symboles)</span></label>
     <div style="margin:0 0 8px">
       <label class="tex-filter" style="margin:4px 0 0;display:inline-flex"><input type="checkbox" id="topo-l-talus" onchange="topoLignes()"> <span data-i18n="topo.l.talus">Talus dessinés en jeu</span></label>
       <label class="tex-filter" style="margin:4px 0 0 16px;display:inline-flex"><input type="checkbox" id="topo-l-quais" onchange="topoLignes()"> <span data-i18n="topo.l.quais">Quais dessinés en jeu</span></label>
@@ -332,6 +333,7 @@ body{background:var(--bg-0);font-family:var(--font-body);color:var(--text);displ
         <div class="stat-card"><div class="stat-val" id="tl-talus">---</div><div class="stat-lbl" data-i18n="topo.talus.l">Talus</div></div>
         <div class="stat-card"><div class="stat-val" id="tl-quais">---</div><div class="stat-lbl" data-i18n="topo.quais.l">Quais</div></div>
         <div class="stat-card"><div class="stat-val" id="tl-pontons">---</div><div class="stat-lbl" data-i18n="topo.pontons.l">Pontons</div></div>
+        <div class="stat-card"><div class="stat-val" id="tl-roches">---</div><div class="stat-lbl" data-i18n="topo.roches.l">Symboles de rochers</div></div>
         <div class="stat-card"><div class="stat-val" id="tl-fichiers">---</div><div class="stat-lbl" data-i18n="topo.l.files">Fichiers à écrire / retirer</div></div>
       </div>
       <div class="section-title" data-i18n="topo.l.report">Contrôles</div>
@@ -738,7 +740,8 @@ function generateTopo() {
                                          (typeof _lang !== 'undefined' ? _lang : 'FR'),
                                          document.getElementById('topo-talus').checked ?
                                            parseFloat(document.getElementById('topo-talus-seuil').value) : 0,
-                                         !document.getElementById('topo-l-quais').checked).then(function(res) {
+                                         !document.getElementById('topo-l-quais').checked,
+                                         document.getElementById('topo-roches').checked).then(function(res) {
     btn.disabled = false;
     btn.innerHTML = T('topo.gen.btn');
     if (res && res.ok) {
@@ -935,13 +938,15 @@ function lignesPreparer() {
                                             parseInt(document.getElementById('topo-size').value),
                                             document.getElementById('topo-l-talus').checked,
                                             document.getElementById('topo-l-quais').checked,
-                                            document.getElementById('topo-masquer-murs').checked).then(function(res) {
+                                            document.getElementById('topo-masquer-murs').checked,
+                                            document.getElementById('topo-roches').checked).then(function(res) {
     btn.disabled = false;
     btn.innerHTML = T('topo.l.prep');
     if (!res || !res.ok) { showStatus('lignes-status', 'err', (res && res.error) || T('topo.error')); return; }
     document.getElementById('tl-talus').textContent = res.talus ? res.talus_n.toLocaleString() + ' (' + res.talus_km + ' km)' : '-';
     document.getElementById('tl-quais').textContent = res.quais ? res.quais_n.toLocaleString() + ' (' + res.quais_km + ' km)' : '-';
     document.getElementById('tl-pontons').textContent = res.quais ? res.pontons_n : '-';
+    document.getElementById('tl-roches').textContent = res.roches ? res.rochers_n.toLocaleString() : '-';
     document.getElementById('tl-fichiers').textContent = res.ecrire.length + ' / ' + res.retirer.length;
     lignesRapport(res);
     document.getElementById('lignes-result').classList.remove('hidden');

@@ -1631,7 +1631,8 @@ class Api:
     def generate_fond_topo(self, size: int = 4096, gamma: float = 0.7, contrast: float = 1.2,
                            saturation: float = 1.15, white: float = 0.12, water: bool = True,
                            style: str = "satellite", legende: bool = False,
-                           lang: str = "FR", talus: float = 0, traits_port: bool = True) -> dict:
+                           lang: str = "FR", talus: float = 0, traits_port: bool = True,
+                           roches: bool = False) -> dict:
         """Fond de la carte du jeu (topo), taille multiple de 4, avec une miniature (img_b64) en retour.
 
         style "satellite" : dernière satmap du projet, mer recolorée d'après le terrain (fond_topo_<size>.png) ;
@@ -1640,7 +1641,8 @@ class Api:
         legende (style militaire) :
         cartouche incrusté dans un coin libre, la légende seule est toujours écrite (legende_militaire.png) ;
         talus (style militaire) : seuil en degrés de l'ombrage des pentes fortes, 0 = sans (True = 30°).
-        traits_port (style militaire) : False = traits des quais, berges et pontons laissés aux lignes vectorielles.
+        traits_port (style militaire) : False = traits des quais, berges et pontons laissés aux lignes vectorielles ;
+        roches (style militaire) : teinte des grandes zones rocheuses (roches.py).
         """
         if not _session["current_project_path"]:
             return {"ok": False, "error": "Aucun projet ouvert"}
@@ -1676,7 +1678,7 @@ class Api:
                 out = gen_dir / f"fond_topo_militaire_{size}.png"
                 res = self._fond_militaire(proj, rp, grid, data_dir, prefix["tile_prefix"], heights, bodies, out, size,
                                            bool(legende), str(lang or "FR"),
-                                           30.0 if talus is True else float(talus or 0), bool(traits_port))
+                                           30.0 if talus is True else float(talus or 0), bool(traits_port), bool(roches))
             elif realiste:
                 out = gen_dir / f"fond_topo_realiste_{size}.png"
                 res = self._fond_realiste(proj, rp, grid, satmap, heights, bodies, out, size)
@@ -1695,7 +1697,8 @@ class Api:
             out.with_suffix(".options.json").write_text(json.dumps(
                 {"style": style, "size": size, "water": bool(water),
                  "talus": 0 if realiste or not militaire else (30.0 if talus is True else float(talus or 0)),
-                 "traits_port": bool(traits_port) if militaire else True}, ensure_ascii=False), encoding="utf-8")
+                 "traits_port": bool(traits_port) if militaire else True,
+                 "roches": bool(roches) and militaire}, ensure_ascii=False), encoding="utf-8")
             Image.MAX_IMAGE_PIXELS = None
             with Image.open(out) as img:
                 img.thumbnail((900, 900), Image.LANCZOS)
@@ -1713,7 +1716,8 @@ class Api:
 
     def _fond_militaire(self, proj: Path, rp: dict, grid: dict, data_dir: Path, tile_prefix: str,
                         heights, bodies, out: Path, size: int, legende: bool = False,
-                        lang: str = "FR", talus: float = 0, traits_port: bool = True) -> dict:
+                        lang: str = "FR", talus: float = 0, traits_port: bool = True,
+                        roches: bool = False) -> dict:
         """Rassemble arbres et objets de port (.layer) du monde puis écrit le fond militaire."""
         from fond_militaire import generate_fond_militaire
         from layer_vegetation import load_vegetation
@@ -1722,12 +1726,17 @@ class Api:
         if not veg.get("ok"):
             self._log(f"[TOPO] {veg.get('error')} : forêts tirées des seules textures")
         port = self._port_layers(world_dir, proj)
+        rochers = None
+        if roches:
+            from roches import charger_roches
+            rochers = charger_roches(world_dir, proj / "outputs" / "cache" / "roches_layers.npz", log=self._log)
         self._log(f"[TOPO] Fond militaire {size} px…")
         return generate_fond_militaire(heights, out, grid["grid_w"] * grid["tile_size_m"], size=size,
                                        data_dir=data_dir, editor_dir=rp["editor_dir"], tile_prefix=tile_prefix,
                                        surfaces=rp["surfaces"], grid_w=grid["grid_w"], num_blk=grid["num_blk"],
                                        trees=veg if veg.get("ok") else None,
                                        water=bodies, port=port, talus=talus, traits_port=traits_port,
+                                       roches=rochers,
                                        legende=legende, lang=lang, log=self._log)
 
     def _port_layers(self, world_dir: Path, proj: Path):
@@ -1759,8 +1768,9 @@ class Api:
             return {"ok": False, "error": f"{type(e).__name__}: {e}"}
 
     def topo_lignes_preparer(self, style: str = "militaire", size: int = 8192, talus: bool = True,
-                             quais: bool = True, masquer_murs: bool = False) -> dict:
+                             quais: bool = True, masquer_murs: bool = False, roches: bool = False) -> dict:
         """Lignes vectorielles de la carte, essai à blanc : calcule talus et quais sur l'eau du fond (style, taille),
+        place les symboles des zones rocheuses (roches, style militaire),
         prépare les fichiers du mod (scripts, lignes, config de carte avec le module) et le rapport de contrôle.
         Rien n'est écrit dans le mod ; topo_lignes_installer() écrit ce plan-là."""
         if not _session["current_project_path"]:
@@ -1780,8 +1790,9 @@ class Api:
             rp = self._get_terrain_dirs()
             if not rp.get("ok"):
                 return {"ok": False, "error": f"Addon invalide : {rp.get('error')}"}
-            if not talus and not quais:
-                return {"ok": False, "error": "Ni talus ni quais cochés : rien à installer"}
+            roches = bool(roches) and style == "militaire"
+            if not talus and not quais and not roches:
+                return {"ok": False, "error": "Ni talus, ni quais, ni zones rocheuses cochés : rien à installer"}
             size = int(size) // 4 * 4
             data_dir = Path(rp["data_dir"])
             prefix = project_reader.get_tile_prefix(data_dir)
@@ -1805,7 +1816,13 @@ class Api:
             elif lt:
                 self._log("[TOPO] Pas de .topo : talus non coupés sous les routes et les bâtiments")
             lq = lc.calculer_quais(port, side, eau, log=self._log) if quais else None
-            plan = lc.preparer_confs(addon, world_dir.name, lt, lq)
+            lr = None
+            if roches:
+                import roches as mr
+                pierres = mr.charger_roches(world_dir, proj / "outputs" / "cache" / "roches_layers.npz", log=self._log)
+                lr = mr.symboles(pierres, mr.zones_roches(pierres, eau["final"] == 1, side, log=self._log),
+                                 eau["final"] == 1, side)
+            plan = lc.preparer_confs(addon, world_dir.name, lt, lq, lr)
             refs = lc.references_configs(addon)
             configs = {}                      # attribut du mode de jeu -> ResourceName de la config de MGP
             for mode, (nom_cfg, attribut, *_) in MAP_CONFIGS.items():
@@ -1830,6 +1847,10 @@ class Api:
                 if quais and opt.get("traits_port", True) and style == "militaire":
                     rapport.insert(0, {"niveau": "attention", "texte": f"{nom} a encore les traits de port : "
                                        f"regénérez-le sans (les quais sont dessinés en jeu)"})
+                if style == "militaire" and roches != bool(opt.get("roches")):
+                    rapport.insert(0, {"niveau": "attention", "texte": f"{nom} a été généré "
+                                       f"{'sans' if roches else 'avec'} la teinte des zones rocheuses : regénérez-le "
+                                       f"avec la même case (la teinte et les symboles vont ensemble)"})
                 if not opt.get("water", True):
                     rapport.insert(0, {"niveau": "attention", "texte": f"{nom} a été généré sans lacs ni rivières : "
                                        f"les lignes, elles, en tiennent compte"})
@@ -1839,14 +1860,16 @@ class Api:
             n_quais = sum(1 for t in lq or [] if t["style"] == "QUAY")
             km_quais = round(sum(t["len"] for t in lq or [] if t["style"] == "QUAY") / 1000, 1)
             n_pontons = sum(1 for t in lq or [] if t["style"] == "PONTOON")
-            cle = {"style": style, "size": size, "talus": bool(talus), "quais": bool(quais), "murs": bool(masquer_murs)}
+            n_rochers = sum(len(t["pts"]) for t in lr or [])
+            cle = {"style": style, "size": size, "talus": bool(talus), "quais": bool(quais), "murs": bool(masquer_murs),
+                   "roches": roches}
             _session["topo_lignes"] = {"cle": cle, "plan": plan, "addon": str(addon), "config": cfg,
                                        "projet": str(proj)}
             self._log(f"[TOPO] Lignes prêtes ({style} {size}) : {n_talus} talus ({km_talus} km), {n_quais} quais "
-                      f"({km_quais} km), {n_pontons} pontons ; {len(plan['ecrire'])} fichiers à écrire, "
+                      f"({km_quais} km), {n_pontons} pontons, {n_rochers} symboles de rochers ; {len(plan['ecrire'])} fichiers à écrire, "
                       f"{len(plan['retirer'])} à retirer, {plan['inchanges']} déjà à jour")
             return {"ok": True, **cle, "addon": str(addon), "talus_n": n_talus, "talus_km": km_talus,
-                    "quais_n": n_quais, "quais_km": km_quais, "pontons_n": n_pontons,
+                    "quais_n": n_quais, "quais_km": km_quais, "pontons_n": n_pontons, "rochers_n": n_rochers,
                     "ecrire": sorted(plan["ecrire"]), "retirer": plan["retirer"], "inchanges": plan["inchanges"],
                     "index": plan["index"], "config": cfg, "rapport": rapport, "seconds": round(time.time() - t0, 1)}
         except Exception as e:

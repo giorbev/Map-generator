@@ -235,6 +235,8 @@
     'topo.l.backup':       { EN: 'backup:', FR: 'sauvegarde :' },
     'topo.l.files':        { EN: 'Files to write / remove', FR: 'Fichiers à écrire / retirer' },
     'topo.l.report':       { EN: 'Checks', FR: 'Contrôles' },
+    'topo.roches':         { EN: 'Rocky areas (tint and symbols)', FR: 'Zones rocheuses (teinte et symboles)' },
+    'topo.roches.l':       { EN: 'Rock symbols', FR: 'Symboles de rochers' },
     'topo.talus.l':        { EN: 'Talus', FR: 'Talus' },
     'topo.quais.l':        { EN: 'Quays', FR: 'Quais' },
     'topo.pontons.l':      { EN: 'Pontoons', FR: 'Pontons' },

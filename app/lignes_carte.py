@@ -16,6 +16,7 @@ taille : eau_fond.eau_du_fond), et sur les altitudes du jeu (.ttile, altitudes_j
              qui regarde le plus d'eau ; faces alignées fusionnées, angles joints en onglet, coupure aux escaliers
              (1 m) et aux angles de plus de 60°, morceaux de moins de 3 m retirés
   PONTOON  contour des pontons de bois
+  ROCKS    symboles de rochers du jeu, un par point (roches.symboles)
 
   eau_style(heights, water, port, side, size, style)          → eau du fond (eau_fond.eau_du_fond)
   calculer_talus(heights, side, eau, port, log)               → lignes TALUS
@@ -74,6 +75,7 @@ DOSSIER = "Configs/Map/Lines"   # + /<monde>/
 INDEX = "MGP_MapLines"
 PREFIXE_TALUS = "MGP_MapLines_Talus_"
 PORT = "MGP_MapLines_Port"
+ROCHERS = "MGP_MapLines_Rochers"
 BLOC_CONF = 2048      # un .conf de talus par carré de BLOC_CONF m
 PLATEFORMES = ("XBOX_ONE", "XBOX_SERIES", "PS4", "PS5", "HEADLESS")
 # scripts du jeu, copiés tels quels dans le mod (Scripts/Game/Map/MGP/)
@@ -628,7 +630,8 @@ def _jeu(lignes, guid_jeu):
     L = ["MGP_MapLineSet {", " m_aLines {"]
     for k, ln in enumerate(lignes):
         gid = hashlib.sha1(f"{guid_jeu}/{k}".encode()).hexdigest()[:16].upper()
-        L += [f'  MGP_MapLine "{{{gid}}}" {{', f"   m_eStyle {ln['style']}", "   m_aPoints {",
+        L += [f'  MGP_MapLine "{{{gid}}}" {{', f"   m_eStyle {ln['style']}",
+              *([f"   m_iMaxLayer {ln['max']}"] if "max" in ln else []), "   m_aPoints {",
               _flottants([c for p in ln["pts"] for c in p]), "   }"]
         if ln.get("barbs"):
             L += ["   m_aBarbs {", _flottants([c for a, b in ln["barbs"] for c in (*a, *b)]), "   }"]
@@ -644,11 +647,11 @@ def fichiers_script() -> dict:
     return out
 
 
-def preparer_confs(addon_dir, monde: str, talus=None, quais=None) -> dict:
+def preparer_confs(addon_dir, monde: str, talus=None, quais=None, rochers=None) -> dict:
     """Fichiers à écrire dans le mod (rien n'est écrit) : scripts du jeu, et dans Configs/Map/Lines/<monde>/ un jeu
-    de talus par carré de BLOC_CONF m, un jeu de port et l'index ; GUID des .meta existants gardés ; fichiers déjà
+    de talus par carré de BLOC_CONF m, un jeu de port, un jeu de rochers et l'index ; GUID des .meta existants gardés ; fichiers déjà
     identiques laissés de côté. monde : nom du dossier du monde (les cartes chargées ensemble ne se masquent pas).
-    talus / quais None = lignes non installées (jeux retirés).
+    talus / quais / rochers None = non installés (jeux retirés).
 
     Renvoie {"ecrire": {chemin relatif: texte}, "retirer": [chemins relatifs], "jeux": [ResourceName],
     "index" (ResourceName pour MGP_MapLinesModule), "inchanges" (nombre de fichiers déjà à jour)}.
@@ -676,11 +679,12 @@ def preparer_confs(addon_dir, monde: str, talus=None, quais=None) -> dict:
         g = guid_de(chemin)
         ecrire[chemin] = _jeu(groupes[(bx, bz)], g)
         jeux.append(f"{{{g}}}{chemin}")
-    if quais:
-        chemin = f"{dossier}/{PORT}.conf"
-        g = guid_de(chemin)
-        ecrire[chemin] = _jeu(quais, g)
-        jeux.append(f"{{{g}}}{chemin}")
+    for nom, lignes in ((PORT, quais), (ROCHERS, rochers)):
+        if lignes:
+            chemin = f"{dossier}/{nom}.conf"
+            g = guid_de(chemin)
+            ecrire[chemin] = _jeu(lignes, g)
+            jeux.append(f"{{{g}}}{chemin}")
     index = f"{dossier}/{INDEX}.conf"
     gi = guid_de(index)
     ecrire[index] = "MGP_MapLinesIndex {\n m_aSets {\n" + "".join(f'  "{s}"\n' for s in jeux) + " }\n}\n"

@@ -102,6 +102,8 @@ Style : `m_fContourWidth` 1,3, `m_fMajorContourWidth` 2,6, `m_LandColor` 0.28 0.
 
 **Eau intérieure** : à l'installation des lignes vectorielles avec le fond militaire, `m_LandWaterColor` prend la couleur opaque de l'eau du fond (en valeurs linéaires), pour cacher les courbes que le jeu trace sur les lacs et rivières. La config générée seule garde l'eau du jeu de base.
 
+**Zones rocheuses** (style militaire, case « Zones rocheuses ») : le fond teinte les zones d'au moins 1 ha où les gros rochers des `.layer` (falaises, gros rochers, blocs) sont denses ; l'installation des lignes y pose le symbole de rochers du jeu, de plus en plus espacé quand on dézoome (65, 130 puis 200 m, aucun aux niveaux 4 et 5). Rochers isolés, bandes étroites et roche seulement peinte au sol ne sont pas marqués. Le fond et les lignes doivent être faits avec la même case.
+
 **Brancher la config sur le mode de jeu** : `SCR_MapConfigComponent` du GameMode, champ `m_sGadgetMapConfigPath`. Le même composant posé sur `SCR_MapEntity` ne sert à rien. À faire pour le mode de jeu de chaque scénario.
 
 ## En cas de problème

@@ -52,6 +52,7 @@ a = Analysis(
         'fond_realiste',
         'layer_objets',
         'layer_port',
+        'roches',
         'port_prefabs',
         'mur_prefabs',
         'legende',
