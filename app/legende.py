@@ -29,7 +29,7 @@ TEXTES = {
         "digue": "Digue en blocs",
         "talus": "Pente forte (plus de {s}°)",
         "relief": "Relief estompé, lumière nord-ouest",
-        "courbes": "Courbes : 5 / 10 / 20 / 50 m selon le zoom",
+        "courbes": "Courbes : 5 / 10 / 20 / 25 / 50 m selon le zoom",
         "jeu": "Routes, bâtiments, murs, noms : carte du jeu",
     },
     "EN": {
@@ -45,7 +45,7 @@ TEXTES = {
         "digue": "Breakwater",
         "talus": "Steep slope (over {s}°)",
         "relief": "Hillshade, light from north-west",
-        "courbes": "Contours: 5 / 10 / 20 / 50 m by zoom",
+        "courbes": "Contours: 5 / 10 / 20 / 25 / 50 m by zoom",
         "jeu": "Roads, buildings, walls, names: game map",
     },
 }

@@ -93,9 +93,14 @@ Dans MGP, onglet **TOPO**, bouton **Générer la config des courbes** : écrit `
 | 1 (le plus proche) | 5 m | 25 m |
 | 2 | 10 m | 50 m |
 | 3 | 20 m | 100 m |
-| 4 | 50 m | 250 m |
+| 4 | 25 m | 100 m |
+| 5 (cartes de 16 km vues en entier) | 50 m | 250 m |
 
 Style : `m_fContourWidth` 1,3, `m_fMajorContourWidth` 2,6, `m_LandColor` 0.28 0.12 0.05 0.95, `m_CoastalColor` d'opacité 0 : la courbe de côte (0 m) du jeu est masquée, car il la trace en segments grossiers qui coupent les baies (vu sur Zimnitrita) ; le fond de carte dessine déjà la côte.
+
+**Sommets** : le jeu de base n'affiche que ceux de 300 m et plus (`SCR_HillPropsConfig`) ; la config abaisse ce seuil à 1 m, et celui des sommets majeurs de 500 à 200 m.
+
+**Eau intérieure** : à l'installation des lignes vectorielles avec le fond militaire, `m_LandWaterColor` prend la couleur opaque de l'eau du fond (en valeurs linéaires), pour cacher les courbes que le jeu trace sur les lacs et rivières. La config générée seule garde l'eau du jeu de base.
 
 **Brancher la config sur le mode de jeu** : `SCR_MapConfigComponent` du GameMode, champ `m_sGadgetMapConfigPath`. Le même composant posé sur `SCR_MapEntity` ne sert à rien. À faire pour le mode de jeu de chaque scénario.
 

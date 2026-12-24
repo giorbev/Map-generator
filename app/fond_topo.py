@@ -115,7 +115,9 @@ def generate_fond_topo(satmap_path, heights, output_path, size: int = 4096, gamm
 # seuls l'écart des courbes et des maîtresses par couche de zoom, les épaisseurs et la couleur terre
 # changent, et la courbe de côte (0 m) est rendue invisible : le jeu la trace en segments grossiers qui
 # coupent les baies (vu en jeu sur Zimnitrita le 13/11), le fond dessine déjà une côte précise.
-# Jeu de base : 20 / 50 / 100 / 125 m, maîtresses 100 m.
+# Jeu de base : 20 / 50 / 100 / 125 m, maîtresses 100 m. Le 5e niveau (16 à 32 km pour 2000 pixels) sert aux cartes
+# de 16 km vues en entier. Sommets : le jeu de base masque ceux de moins de 300 m (majeurs à 500 m), à tous les zooms
+# (relevé du 24/12/2026) ; seuils abaissés à 1 m et 200 m.
 MAP_CONFIG_NAME = "MGP_MapFullscreen_courbes.conf"
 MAP_CONFIG = """SCR_MapConfig : "{1B8AC767E06A0ACD}Configs/Map/MapFullscreen.conf" {
  m_LayersConfig SCR_MapLayersBase "{58C8DDC97E580BED}" : "{3CAC09C3E89190F7}Configs/Map/MapLayersDefault.conf" {
@@ -133,6 +135,10 @@ MAP_CONFIG = """SCR_MapConfig : "{1B8AC767E06A0ACD}Configs/Map/MapFullscreen.con
     m_fMajorContourDensity 100
    }
    SCR_LayerConfiguration "{54D50001C3C8B072}" {
+    m_fContourDensity 25
+    m_fMajorContourDensity 100
+   }
+   SCR_LayerConfiguration "{54D50001C383D40C}" {
     m_fContourDensity 50
     m_fMajorContourDensity 250
    }
@@ -145,6 +151,10 @@ MAP_CONFIG = """SCR_MapConfig : "{1B8AC767E06A0ACD}Configs/Map/MapFullscreen.con
     m_fMajorContourWidth 2.6
     m_LandColor 0.28 0.12 0.05 0.95
     m_CoastalColor 0.202 0.064 0.031 0
+   }
+   SCR_HillPropsConfig "{570701161AE55C5E}" {
+    m_fMajorHillFloorLimit 200
+    m_fSignificantHillFloorLimit 1
    }
   }
  }
@@ -161,6 +171,14 @@ MAP_CONFIG_MURS = """   SCR_BuildingPropsConfig "{5592D3961E4DC088}" {
       m_FillColor 0.204 0.204 0.204 0
      }
     }
+   }
+"""
+
+
+# Eau intérieure du .topo : couleur opaque, pour cacher les courbes que le jeu trace sur les lacs et rivières (validé
+# en jeu le 23/12/2026). Elle doit être celle de l'eau du fond ; le jeu l'attend en valeurs linéaires.
+MAP_CONFIG_EAU = """   SCR_WaterBodyPropsConfig "{56F288D9A839B7E1}" {
+    m_LandWaterColor %s 1
    }
 """
 
@@ -190,10 +208,17 @@ MAP_CONFIGS = {
 }
 
 
-def map_config(masquer_murs: bool = False, index_lignes: str = "", mode: str = "fullscreen") -> str:
+def _lineaire(rgb) -> str:
+    """Couleur sRVB (0-255) en valeurs linéaires, au format des configs du jeu."""
+    v = [c / 255 for c in rgb]
+    return " ".join(f"{round(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4, 3):g}" for c in v)
+
+
+def map_config(masquer_murs: bool = False, index_lignes: str = "", mode: str = "fullscreen", eau_rgb=None) -> str:
     """Texte de la config de carte ; masquer_murs : murs du .topo invisibles (un script du mod les dessine) ;
     index_lignes : ResourceName de l'index des lignes vectorielles (lignes_carte.preparer_confs), "" = sans ;
-    mode : fullscreen, editor ou spawn (MAP_CONFIGS)."""
+    mode : fullscreen, editor ou spawn (MAP_CONFIGS) ;
+    eau_rgb : couleur de l'eau du fond (sRVB 0-255), None = couleur du jeu de base."""
     txt = MAP_CONFIG
     if mode != "fullscreen":
         _, _, base, couches, props = MAP_CONFIGS[mode]
@@ -201,6 +226,10 @@ def map_config(masquer_murs: bool = False, index_lignes: str = "", mode: str = "
         for a, b in ((base0, base), (couches0, couches), (props0, props)):
             assert txt.count(a) == 1
             txt = txt.replace(a, b)
+    if eau_rgb is not None:
+        sommets = '   SCR_HillPropsConfig "{570701161AE55C5E}" {'
+        assert txt.count(sommets) == 1
+        txt = txt.replace(sommets, MAP_CONFIG_EAU % _lineaire(eau_rgb) + sommets)
     if masquer_murs:
         txt = txt.replace('   SCR_ContourPropsConfig "{55948AFEC4F12B7D}" {',
                           MAP_CONFIG_MURS + '   SCR_ContourPropsConfig "{55948AFEC4F12B7D}" {', 1)

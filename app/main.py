@@ -1768,7 +1768,7 @@ class Api:
         try:
             import time
             import lignes_carte as lc
-            from fond_militaire import find_topo
+            from fond_militaire import EAU, find_topo
             from fond_topo import MAP_CONFIGS, map_config
             from layer_port import _addon_root
             t0 = time.time()
@@ -1812,7 +1812,8 @@ class Api:
                 chemin_cfg = f"Configs/Map/{nom_cfg}"
                 connu = next((r["guid"] for r in refs if r["chemin"] == chemin_cfg and r["guid"]), "")
                 configs[attribut] = lc.ajouter_ressource(plan, addon, chemin_cfg,
-                                                         map_config(bool(masquer_murs), plan["index"], mode), connu)
+                                                         map_config(bool(masquer_murs), plan["index"], mode,
+                                                                    EAU if style == "militaire" else None), connu)
             cfg = configs["m_sGadgetMapConfigPath"]
             rapport = lc.controles(addon, plan["index"], configs, plan["ecrire"])
             # le fond généré va-t-il avec ces lignes ?
