@@ -9,7 +9,8 @@ taille : eau_fond.eau_du_fond), et sur les altitudes du jeu (.ttile, altitudes_j
   TALUS    talus façon IGN (TOP 25) : trait du haut d'une bande raide et étroite, barbules vers le bas
              bande de plus de 35°, large de 2 à 15 m, dénivelé d'au moins 2 m, longue d'au moins 15 m ;
              barbules tous les 6 m jusqu'au pied ; ni talus ni barbules sur l'eau ni à moins de 6 m d'un quai
-             (les pentes plus larges sont laissées aux courbes de niveau)
+             (les pentes plus larges sont laissées aux courbes de niveau) ; coupés sous les routes, les bâtiments
+             et les murs larges que le jeu dessine d'après le .topo (les lignes passent par-dessus eux)
   QUAY     faces côté eau des dalles et murs de quai (au moins 3 sondes sur 4, à 2, 4, 6 et 8 m, dans l'eau libre),
              et des murs de soutènement qui trempent dans l'eau (au moins 5 % de l'emprise) : leur grande face
              qui regarde le plus d'eau ; faces alignées fusionnées, angles joints en onglet, coupure aux escaliers
@@ -18,6 +19,8 @@ taille : eau_fond.eau_du_fond), et sur les altitudes du jeu (.ttile, altitudes_j
 
   eau_style(heights, water, port, side, size, style)          → eau du fond (eau_fond.eau_du_fond)
   calculer_talus(heights, side, eau, port, log)               → lignes TALUS
+  emprises_topo(topo, side)                                   → emprises des routes, bâtiments et murs larges
+  degager_talus(talus, emprises, log)                         → talus coupés sous ces emprises
   calculer_quais(port, side, eau, log)                        → lignes QUAY et PONTOON
   preparer_confs(addon_dir, monde, talus, quais)              → scripts et .conf/.meta à écrire et à retirer
   ajouter_ressource(plan, addon_dir, chemin, texte, guid)     → ajoute une ressource (config de carte) au plan
@@ -53,6 +56,11 @@ PAS_BARBULES = 6      # espacement des barbules (m)
 GARDE_QUAI = 6.0      # m : pas de talus si près d'un quai, d'un mur de quai ou d'un soutènement dans l'eau
 BLOC = 1024           # bloc de calcul (m)
 MARGE = 40            # marge de calcul autour d'un bloc (m)
+ROUTES = (0, 1, 2, 3)      # classes de route du .topo qui coupent les talus (4 et 5 : sentiers en tireté)
+MUR_LARGE = 1.5            # m : murs du .topo au moins aussi larges, dessinés en aplat, qui coupent les talus
+JEU = 1.0                  # m laissé libre entre un talus et la route ou le bâtiment qui le coupe
+RESTE_MIN = 8.0            # m : morceaux de talus coupé plus courts retirés
+BARBULE_MIN = 1.5          # m : barbules coupées plus courtes retirées
 # quais
 SONDES = (2.0, 4.0, 6.0, 8.0)   # m : face côté eau si au moins 3 sondes sur 4 tombent dans l'eau libre
                                  # (décalées de la taille du pixel au-delà de 2 m)
@@ -516,6 +524,64 @@ def _chainer_onglet(segs, tol=2.0, onglet=3.0):
                 Pf.append(q)
         out.append(np.array(Pf))
     return out
+
+
+def emprises_topo(topo, side: float) -> np.ndarray:
+    """Emprises (polygones Shapely, coordonnées monde) dessinées par le jeu d'après le .topo et qui cachent le
+    relief : routes (ROUTES), bâtiments et murs d'au moins MUR_LARGE."""
+    from fond_militaire import BT_BATIMENTS, read_topo_buildings
+    from fond_realiste import read_topo_roads
+    routes = [q for classe, q in read_topo_roads(topo) if classe in ROUTES and len(q)]
+    polys = list(shapely.polygons(np.concatenate(routes))) if routes else []
+    polys += [shapely.Polygon(q) for q in read_topo_buildings(topo) if len(q) > 2]
+    murs = [shapely.Polygon(q) for q in read_topo_buildings(topo, tuple(c for c in range(5) if c not in BT_BATIMENTS))
+            if len(q) > 2]
+    for m in murs:
+        c = shapely.get_coordinates(shapely.minimum_rotated_rectangle(m))
+        if len(c) >= 4 and min(np.hypot(*(c[1] - c[0])), np.hypot(*(c[2] - c[1]))) >= MUR_LARGE:
+            polys.append(m)
+    # z du fichier : compté depuis le nord
+    polys = shapely.transform(np.array(polys, object), lambda p: np.column_stack([p[:, 0], side - p[:, 1]]))
+    return np.where(shapely.is_valid(polys), polys, shapely.convex_hull(polys))
+
+
+def degager_talus(talus: list, emprises, log=print) -> list:
+    """Coupe les talus et leurs barbules sous les emprises (emprises_topo), à JEU m près."""
+    if not talus or not len(emprises):
+        return talus
+    arbre = shapely.STRtree(emprises)
+    lignes = [shapely.LineString(t["pts"]) for t in talus]
+    traits = [shapely.MultiLineString([t["pts"], *t["barbs"]]) for t in talus]
+    pres = {}
+    for i, j in zip(*arbre.query(traits, predicate="dwithin", distance=JEU)):
+        pres.setdefault(int(i), []).append(int(j))
+    sortie, coupes = [], 0
+    for i, t in enumerate(talus):
+        if i not in pres:
+            sortie.append(t)
+            continue
+        coupes += 1
+        cache = shapely.union_all(emprises[pres[i]]).buffer(JEU)
+        reste = lignes[i].difference(cache)
+        morceaux = [g for g in getattr(reste, "geoms", [reste]) if g.length > 0]
+        entier = len(morceaux) == 1 and morceaux[0].length > lignes[i].length - 0.01
+        barbs = [[] for _ in morceaux]
+        for haut, pied in t["barbs"] if morceaux else []:
+            p = shapely.Point(haut)
+            if cache.intersects(p):
+                continue
+            b = shapely.LineString([haut, pied]).difference(cache)
+            b = next((g for g in getattr(b, "geoms", [b]) if g.distance(p) < 0.01), None)      # morceau relié au trait
+            if b is not None and b.length >= BARBULE_MIN:
+                k = int(np.argmin([g.distance(p) for g in morceaux]))
+                barbs[k].append([list(haut), shapely.get_coordinates(b)[-1].round(2).tolist()])
+        for g, bs in zip(morceaux, barbs):
+            if entier or g.length >= RESTE_MIN:
+                sortie.append({**t, "pts": shapely.get_coordinates(g).round(2).tolist(), "barbs": bs,
+                               "len": t["len"] if entier else float(g.length)})
+    log(f"[TOPO] Talus coupés sous les routes, bâtiments et murs larges : {coupes} touchés, {len(talus)} → "
+        f"{len(sortie)} lignes, {sum(t['len'] for t in talus) / 1000:.1f} → {sum(t['len'] for t in sortie) / 1000:.1f} km")
+    return sortie
 
 
 def _couper(P, marches):

@@ -1768,6 +1768,7 @@ class Api:
         try:
             import time
             import lignes_carte as lc
+            from fond_militaire import find_topo
             from fond_topo import MAP_CONFIGS, map_config
             from layer_port import _addon_root
             t0 = time.time()
@@ -1798,6 +1799,11 @@ class Api:
             port = self._port_layers(world_dir, proj)
             eau = lc.eau_style(heights, bodies, port, side, size, style)
             lt = lc.calculer_talus(heights, side, eau, port, log=self._log) if talus else None
+            topo = find_topo(world_dir) if lt else None
+            if topo:
+                lt = lc.degager_talus(lt, lc.emprises_topo(topo, side), log=self._log)
+            elif lt:
+                self._log("[TOPO] Pas de .topo : talus non coupés sous les routes et les bâtiments")
             lq = lc.calculer_quais(port, side, eau, log=self._log) if quais else None
             plan = lc.preparer_confs(addon, world_dir.name, lt, lq)
             refs = lc.references_configs(addon)

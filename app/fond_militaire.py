@@ -68,7 +68,8 @@ def find_topo(world_dir):
     if not (root / "addon.gproj").is_file():
         root = world_dir
     rx = re.compile(r'"Map Geometry Data"\s+"\{[0-9A-Fa-f]+\}([^"]+)"')
-    for f in sorted(world_dir.rglob("default.layer")):
+    # d'abord les calques du monde (<monde>_Layers) : un default.layer égaré ailleurs peut viser un ancien .topo
+    for f in sorted(world_dir.rglob("default.layer"), key=lambda f: (not f.parent.name.endswith("_Layers"), f)):
         m = rx.search(f.read_text(encoding="utf-8", errors="ignore"))
         if m and (root / m.group(1)).is_file():
             return root / m.group(1)
@@ -76,8 +77,8 @@ def find_topo(world_dir):
     return max(topos, key=lambda p: p.stat().st_mtime) if topos else None
 
 
-def read_topo_buildings(path) -> list:
-    """Emprises des bâtiments du .topo : liste de tableaux (n, 2) en coordonnées fichier (x, 16384 ou 8192 - z)."""
+def read_topo_buildings(path, classes=BT_BATIMENTS) -> list:
+    """Emprises des bâtiments du .topo (ou d'autres classes EMapBuildingType) : liste de tableaux (n, 2) en coordonnées fichier (x, 16384 ou 8192 - z)."""
     d = Path(path).read_bytes()
     u = lambda o: struct.unpack_from("<I", d, o)[0]
     o, blocks = 20, {}
@@ -93,7 +94,7 @@ def read_topo_buildings(path) -> list:
         o += 4
         for _ in range(npg):
             n = u(o)
-            if c in BT_BATIMENTS:
+            if c in classes:
                 out.append(np.frombuffer(d, "<f4", 2 * n, o + 4).reshape(-1, 2))
             o += 4 + 8 * n
         o += 4 + 20 * u(o)      # points isolés de la classe
